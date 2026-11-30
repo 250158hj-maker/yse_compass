@@ -2,8 +2,8 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { auth } from "@/auth";
 import { PrismaClient } from "@/generated/prisma/client";
-import { getSummaryBookletPlanAction } from "@/lib/actions/summary-booklet";
-import { getSummaryBookletPlan } from "@/lib/data/summary-booklet";
+import { generateSummaryBookletAction, getSummaryBookletPlanAction } from "@/lib/actions/summary-booklet";
+import { generateSummaryBooklet, getSummaryBookletPlan } from "@/lib/data/summary-booklet";
 import { saveSummary } from "@/lib/data/summaries";
 import { createTeam } from "@/lib/data/teams";
 import { setupFiscalYear } from "@/lib/data/years";
@@ -17,7 +17,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: new Proxy({}, { get: (_, key) => holder
 // データ層は本物を通したまま、呼ばれたかどうかだけを見る（未サインインと id の形の誤りで、データ層を呼ばないことを確かめるため）。
 vi.mock("@/lib/data/summary-booklet", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/data/summary-booklet")>();
-  return { ...actual, getSummaryBookletPlan: vi.fn(actual.getSummaryBookletPlan) };
+  return { ...actual, getSummaryBookletPlan: vi.fn(actual.getSummaryBookletPlan), generateSummaryBooklet: vi.fn(actual.generateSummaryBooklet) };
 });
 
 class Rollback extends Error {}
@@ -36,6 +36,7 @@ afterAll(async () => {
 beforeEach(() => {
   vi.mocked(auth).mockReset();
   vi.mocked(getSummaryBookletPlan).mockClear();
+  vi.mocked(generateSummaryBooklet).mockClear();
 });
 
 type Tx = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
@@ -103,5 +104,38 @@ describeDb("概要集の一覧の Server Action（SC-11）", () => {
     expect(await getSummaryBookletPlanAction(0)).toEqual({ ok: false, code: "invalid_input" });
     expect(await getSummaryBookletPlanAction("1" as never)).toEqual({ ok: false, code: "invalid_input" });
     expect(getSummaryBookletPlan).not.toHaveBeenCalled();
+  });
+});
+
+describeDb("概要集の生成の Server Action（SC-11）", () => {
+  it("結果の欄と PDF を、同じ 1 回の生成から返す（スキップがあるときは了承が要る）", async () => {
+    await inTransaction(async (db) => {
+      const occasionId = await setup(db, 9883);
+      signInAs("teacher");
+      expect(await generateSummaryBookletAction(occasionId, { skipConfirmed: false })).toEqual({ ok: false, code: "skip_not_confirmed" });
+      const result = await generateSummaryBookletAction(occasionId, { skipConfirmed: true });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.data.included.map((t) => t.teamName)).toEqual(["提出済み"]);
+      expect(result.data.skipped.map((t) => t.teamName)).toEqual(["未提出"]);
+      expect(result.data.fileName).toBe("9883_企画発表会_概要集.pdf");
+      expect(result.data.pageCount).toBeGreaterThan(0);
+      expect(result.data.pdf).toBeInstanceOf(Uint8Array);
+      expect(Buffer.from(result.data.pdf.subarray(0, 5)).toString()).toBe("%PDF-");
+    });
+  });
+
+  it("生徒は forbidden。サインインしていなければ unauthenticated、id の形が違えば invalid_input（データ層を呼ばない）", async () => {
+    await inTransaction(async (db) => {
+      const occasionId = await setup(db, 9884);
+      signInAs("student");
+      expect(await generateSummaryBookletAction(occasionId, { skipConfirmed: true })).toEqual({ ok: false, code: "forbidden" });
+    });
+    vi.mocked(generateSummaryBooklet).mockClear();
+    signInAs(null);
+    expect(await generateSummaryBookletAction(1, { skipConfirmed: true })).toEqual({ ok: false, code: "unauthenticated" });
+    signInAs("teacher");
+    expect(await generateSummaryBookletAction(0, { skipConfirmed: true })).toEqual({ ok: false, code: "invalid_input" });
+    expect(generateSummaryBooklet).not.toHaveBeenCalled();
   });
 });

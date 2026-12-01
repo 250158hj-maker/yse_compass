@@ -14,6 +14,7 @@
 - **決定ではない。** H-77 ①〜④ の方針は、Issue #157 の 2026-11-23 の水戸さんの返事にある（ここには書き写さない）。決定行は、移行で実機を確かめたあとに別の PR で出す。
 - **2026-11-30 にリーダーと合意したこと**（対面。決定行は、移行のあとに出す H-77・P-6 ③④ の PR に入れる。それまでは決定ではない：`AGENTS.md` 禁則4）：①EC2 の起動と停止の担当はインフラ担当。止まったときに戻す人は、一次がインフラ担当、二次がリーダー。二次のために、リーダーにも権限（IAM）を渡す準備をするが、渡せるかは、AWS を貸してくださる先生に伺ってから　②動かすのは、決まった授業の時間（時間は公開の記録に書かない）と、12/04（通しの日）・12/18（発表会の当日）　③DNS（Cloudflare）はリーダーが触り、インフラ担当には DNS の権限を渡さない。12/18 のサブドメインは、Cloudflare のプロキシを通さない「DNS only」で、Elastic IP へ向ける。インフラ担当は、Elastic IP ができたらリーダーに伝える　④証明書は HTTP-01 で取る。80 番も開け、http は https へ転送する　⑤承認済みドメインと redirect URI は、インフラ担当の学校のアカウントで、Google Cloud Console に登録する。所有確認で弾かれたときだけ、リーダーが Search Console でインフラ担当を所有者に足し（DNS に足すレコードはリーダーに渡す）、期間が終わったら外す　⑥12/18 のホスト名は、サブドメインにしたいというリーダーの希望を受けて、インフラ担当（`../docs/design/08-architecture.md` 8-7 の主担当）が決める。ドメインはリーダーから対面で受け取る。どちらもリポジトリには書かない　⑦①〜⑥ は、上の決定行の PR に入れる。下の §5・§6 は、この合意に合わせてある
 - **ここに書くもの**：①メモリの実測（開発 PC）　②起動の自動化（systemd）の下書き　③ `pg_dump` を S3 へ送る下書き　④ 移行のときに直すもの　⑤ 移行の当日のチェックリスト（§6）。
+- **2026-12-01 の報告**：AWS の実機で HTTPS を受けているのは nginx で、Caddy は入れてあるが止めている（バックエンド担当：PR #381 の review thread r4748970734・r4748986268（2026-12-01）。`../docs/open-questions.md` H-77 ⑧ にも書いた）。**このファイルの Caddy の手順の行（§3 の Caddy の項・§6-3・§6-4 の unit の確認など）は、実機と合っていない箇所があり、主担当が移行の結果を記録するときに直す。** 冒頭の確度の行の「実機では何も試していない」は、実機で試した内容の記録を、主担当が移行の結果を記録するときに入れるので、ここでは書き換えていない（詳しい記録は、バックエンド担当が移行の結果を書く PR で追記する）。
 - **手順の元**：いまのデモ環境の立て方は `demo-server.md`。ここは、その差分だけを書く。
 
 ## 2. メモリの実測（開発 PC・2026-11-23）
@@ -31,13 +32,13 @@
 | PostgreSQL のコンテナ | 約 42MB | データが少ない状態 |
 
 **読み取れること**
-- 動かしている間は、`next-server` 約 165MB ＋ PostgreSQL 約 42MB ＋ 概要集の生成の最大 436MB（`../docs/findings.md` F-17 の実写の画像）で、OS と Caddy を足しても 2GB に収まる見込み（**見立て**）。
+- 動かしている間は、`next-server` 約 165MB ＋ PostgreSQL 約 42MB ＋ 概要集の生成の最大 436MB（`../docs/findings.md` F-17 の実写の画像）で、OS と HTTPS を受ける部分を足しても 2GB に収まる見込み（**見立て**）。
 - **サーバー上でビルドすると、2GB では足りない可能性が高い**（機械全体で 3.3GB 増えた）。2 コア・2GB の Docker の制限での値は測った（F-25：通ったが、余裕は小さい）。移行の段取りの 2 で、**EC2 の同じ機械でビルドして測る**。足りなければ、水戸さんの返事のとおり、4GB に上げるか、ほかの場所（手元の PC・CI）でビルドして運ぶかを選ぶ。
 - 測っていない：同時のアクセス（同時 120 名は、本番の運用の前に回す：#157 の返事）、AWS 上での値。Server Action の本文と PNG の取り込みが重なったときのメモリは、`../docs/findings.md` F-27（Docker での代用）を見る。
 
 ## 3. 起動の自動化（systemd）の下書き
 
-**目的**：EC2 が起動したとき、PostgreSQL・アプリ・Caddy が手作業なしで立ち上がる（#157 の返事：通しの前に要る）。**以下のうち、systemd で実際に動かしたものは無い。** 2026-11-28 に Ubuntu 24.04 のコンテナで、Caddy の公式の apt の手順での導入（下の Caddy の項）と、unit の書き方の検査（`systemd-analyze verify`：6-4）は試した。書き方は systemd の一般的な形で、AWS 上の Ubuntu で確かめるのは移行のとき。
+**目的**：EC2 が起動したとき、PostgreSQL・アプリ・HTTPS を受ける部分が手作業なしで立ち上がる（#157 の返事：通しの前に要る）。**以下のうち、systemd で実際に動かしたものは無い。** 2026-11-28 に Ubuntu 24.04 のコンテナで、Caddy の公式の apt の手順での導入（下の Caddy の項）と、unit の書き方の検査（`systemd-analyze verify`：6-4）は試した。書き方は systemd の一般的な形で、AWS 上の Ubuntu で確かめるのは移行のとき。
 
 - **PostgreSQL**：`docker-compose.yml` の `restart: unless-stopped` により、Docker が起動すれば DB のコンテナも上がる。Docker を起動時に有効にする（`sudo systemctl enable docker`。`demo-server.md` ステップ 2 と同じ）。
 - **アプリ**：`/etc/systemd/system/yse-compass.service`（案）
@@ -57,7 +58,7 @@ Environment=NODE_ENV=production
 # DB が healthy になるまで待ってから起動する（demo-server.md ステップ 5 の 1 と同じ）。
 ExecStartPre=/usr/bin/docker compose up -d --wait db
 # nvm の node は systemd から見えないので、実際のパス（`which node`）に置き換える。
-# 3000 番は Caddy からだけ使うので、127.0.0.1 で待ち受ける（-H が無いと全部の宛先で待ち受ける）。
+# 3000 番は HTTPS を受ける部分からだけ使うので、127.0.0.1 で待ち受ける（-H が無いと全部の宛先で待ち受ける）。
 ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000
 Restart=on-failure
 RestartSec=5
@@ -106,7 +107,7 @@ aws s3 cp "$FILE" "$BUCKET/yse_compass-$(date +%Y%m%d-%H%M%S).dump"
 
 - **`docker-compose.yml` の `ports`**：2026-11-23 時点では `"5432:5432"`。AWS では `"127.0.0.1:5432:5432"` に限る（#157 の返事）。直す変更は #346。
 - **セキュリティグループ**：80 と 443 を開け、SSH は必要なときだけ、接続元を絞る（H-77 ②）。80 番は、証明書を HTTP-01 で取るためと、http を https へ転送するために開ける（§1 の合意 ④）。
-- **`AUTH_URL`**：Caddy の背後では、`AUTH_TRUST_HOST=true` だけだと、ルートを直接呼んだときの `redirect_uri` が `https://localhost:3000/...` になり、`AUTH_URL` に公開 URL を入れると公開ホスト名になった（`../docs/findings.md` F-26。Docker での代用）。移行のとき、`.env` に `AUTH_URL`（公開 URL）を入れる見込み。どちらを使うかは未決（`../docs/design/08-architecture.md` 8-7-3）で、Google でのサインインの往復で確かめる。
+- **`AUTH_URL`**：Docker での代用（Caddy の背後）では、`AUTH_TRUST_HOST=true` だけだと、ルートを直接呼んだときの `redirect_uri` が `https://localhost:3000/...` になり、`AUTH_URL` に公開 URL を入れると公開ホスト名になった（`../docs/findings.md` F-26）。移行のとき、`.env` に `AUTH_URL`（公開 URL）を入れる見込み。どちらを使うかは未決（`../docs/design/08-architecture.md` 8-7-3）で、Google でのサインインの往復で確かめる。
 - **AWS の料金**：#157 の見積りは米国の参考値だった。**東京の単価を、2026-11-28 に AWS の公開の価格データ（アカウント不要。EC2・EBS は 2026-11-24、VPC は 2026-11-25、S3 は 2026-11-27 の公開分）で引き直した。** 消費税・データ転送・t3 の CPU クレジットの追加料金は含まない。
 
 | 項目 | 東京の単価（USD） | 月 40 時間（仮） | 常時（730 時間） |

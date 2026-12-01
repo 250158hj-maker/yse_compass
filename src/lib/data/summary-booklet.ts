@@ -71,7 +71,7 @@ async function load(db: Db, actor: Actor, occasionId: number, withContent: boole
               techStack: withContent,
               closing: withContent,
               extraSections: withContent,
-              images: withContent && { orderBy: { displayOrder: "asc" }, select: { imageData: true } },
+              images: withContent && { orderBy: { displayOrder: "asc" }, select: { imageData: true, x: true, y: true, width: true, height: true } },
             },
           },
         },
@@ -101,7 +101,7 @@ async function load(db: Db, actor: Actor, occasionId: number, withContent: boole
       techStack: summary.techStack,
       closing: summary.closing,
       extraSections: toExtraSections(summary.extraSections),
-      images: summary.images.map((image) => image.imageData),
+      images: summary.images.map(({ imageData, ...placement }) => ({ data: imageData, ...placement })),
     });
   }
   // 名前は H-50 の先行方針（<年度>_<発表会名>_概要集.pdf・生成の日時を入れない）。発表会名は、本実装の画面と同じく種別から作る（名称の列は無い：H-63）。

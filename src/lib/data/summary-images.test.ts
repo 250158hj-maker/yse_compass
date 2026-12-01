@@ -2,7 +2,8 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import sharp from "sharp";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
-import { getSummaryImages, saveSummary, type SummaryInput } from "@/lib/data/summaries";
+import { getSummaryImages, previewSummary, saveSummary, type SummaryInput } from "@/lib/data/summaries";
+import { readPdfText } from "@/test/pdf-text";
 import { setOccasionPublished } from "@/lib/data/slots";
 import { createTeam } from "@/lib/data/teams";
 import { setupFiscalYear, setYearArchived, type Actor } from "@/lib/data/years";
@@ -284,6 +285,36 @@ describeDb("getSummaryImages（画像の取得：概要の本文と同じ線引�
       await expectError(getSummaryImages(db, teacher, 2_000_000_000, s.occasionId), "occasion_not_found");
       await expectError(getSummaryImages(db, { userId: "1", role: "other" as never }, s.a.teamId, s.occasionId), "forbidden");
       await expectError(getSummaryImages(db, teacher, 0, s.occasionId), "invalid_input");
+    });
+  });
+});
+
+describeDb("previewSummary（SC-10 のプレビュー：保存前の入力から 1 ページの PDF）", () => {
+  it("保存前の本文と、保存済みの画像の新しい位置で組む。1 ページで、DB は変えない", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9881);
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED)), img(await jpeg(BLUE))] }, T0);
+      const pdf = await previewSummary(db, s.a.actor, s.a.teamId, s.occasionId, { introduction: "まだ保存していない文", images: [{ keep: 2, x: 300, y: 500, width: 120, height: 80 }] });
+      const pages = await readPdfText(pdf);
+      expect(pages).toHaveLength(1);
+      expect(pages[0].items.map((it) => it.str).join("")).toContain("まだ保存していない文");
+      expect(pdf.toString("latin1").match(/\/Subtype\s*\/Image/g)).toHaveLength(1);
+      const saved = await db.summary.findFirstOrThrow({ where: { teamId: s.a.teamId } });
+      expect([saved.introduction, saved.lastSubmittedAt]).toEqual(["はじめに", T0]);
+      expect(await getSummaryImages(db, s.a.actor, s.a.teamId, s.occasionId)).toHaveLength(2);
+    });
+  });
+
+  it("新しい画像（data）・指す先の無い keep は invalid_image、全欄が空は empty_summary、他チームの生徒と先生は forbidden", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9882);
+      await expectError(previewSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED))] }), "invalid_image");
+      await expectError(previewSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [{ keep: 1, ...AT }] }), "invalid_image");
+      await expectError(previewSummary(db, s.a.actor, s.a.teamId, s.occasionId, {}), "empty_summary");
+      await expectError(previewSummary(db, s.b.actor, s.a.teamId, s.occasionId, TEXT), "forbidden");
+      await expectError(previewSummary(db, teacher, s.a.teamId, s.occasionId, TEXT), "forbidden");
+      // 概要が無くても、本文だけなら組める。
+      expect((await readPdfText(await previewSummary(db, s.a.actor, s.a.teamId, s.occasionId, TEXT))).length).toBe(1);
     });
   });
 });

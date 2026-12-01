@@ -12,6 +12,8 @@ import { MAX_SUMMARY_IMAGES } from "@/lib/summary-image-rules";
 //   H-52・H-53 概要の画像は summary_images（06 6-3・暫定）に、サーバーが縮めた JPEG だけを保存する（元の画像は保存しない）。枚数・形式・容量・縮小の値は
 //     H-53 ①④ が未決の間の仮置きで、summary-image-rules.ts の 1 か所に置く。画像は本文の欄に数えない（画像だけの保存は empty_summary）。
 //     images を指定しない保存は画像を変えず、配列を渡すとその配列で入れ替える（空の配列は全部消す）。画像だけを変えた保存でも最終更新日時を進める（06 の注）／
+//   decisions.md 2026-11-30 の概要ページの形の行 ① 画像ごとに、紙面の上の位置と大きさ（左上を原点とする pt）を持つ。値は有限の数で、幅と高さは正であることだけを確かめる
+//     （紙面の外も断らない。H-80 ③ の既定）。保存済みの画像は keep（いまの並びの番号）で指して、本体を送り直さずに位置と大きさだけを変えられる（06 の主担当の仮置き）／
 //   H-27 締切が未設定の枠は、遅延の対象外。
 // 提出済みかどうかは、概要の行の有無で見る（提出状況一覧 SC-06 と提出状況サマリが、そう見る）。だから、全欄が空の保存は断る。
 // 保存＝提出（下書きは作らない）。差し替えは上書きで、初回提出日時は変えず、最終更新日時だけ進める。
@@ -27,14 +29,20 @@ export const MAX_EXTRA_SECTIONS = 2;
 
 export type ExtraSection = { heading: string; body: string };
 
+// 紙面（A4）の上の位置と大きさ。左上を原点とする pt。
+export type ImagePlacement = { x: number; y: number; width: number; height: number };
+
+// 新しい画像は data（元のバイト列。JPEG・PNG）、保存済みの画像は keep（いまの display_order）で指す。どちらか片方だけ。
+export type SummaryImageInput = ImagePlacement & ({ data: Uint8Array; keep?: undefined } | { keep: number; data?: undefined });
+
 export type SummaryInput = {
   introduction?: string | null;
   workOverview?: string | null;
   techStack?: string | null;
   closing?: string | null;
   extraSections?: ExtraSection[];
-  // 画像の元のバイト列（JPEG・PNG）。並びの順。未指定は「変えない」、配列は「その配列で入れ替える」。
-  images?: Uint8Array[];
+  // 画像の並びの順。未指定は「変えない」、配列は「その配列で入れ替える」。
+  images?: SummaryImageInput[];
 };
 
 type ParsedSummary = {
@@ -69,11 +77,30 @@ function parseExtraSections(value: unknown): ExtraSection[] {
   });
 }
 
-// 画像の型と枚数だけを、中身を読む前に確かめる（取り込みは認可のあとに行う）。形が合わないものは、本文の形の誤りと分けて invalid_image にする。
-function parseImages(value: unknown): Uint8Array[] | undefined {
-  if (value === undefined) return undefined;
-  if (!Array.isArray(value) || value.length > MAX_SUMMARY_IMAGES || !value.every((item) => item instanceof Uint8Array)) throw new SubmissionError("invalid_image");
+type ParsedImage = ImagePlacement & ({ data: Uint8Array } | { keep: number });
+
+function placementValue(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) throw new SubmissionError("invalid_image");
   return value;
+}
+
+// 画像の形・枚数・位置と大きさだけを、中身を読む前に確かめる（取り込みは認可のあとに行う）。形が合わないものは、本文の形の誤りと分けて invalid_image にする。
+// keep が保存済みの画像を指しているかは、書き込みの直前に確かめる（概要の行が要るため）。
+function parseImages(value: unknown): ParsedImage[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > MAX_SUMMARY_IMAGES) throw new SubmissionError("invalid_image");
+  const parsed = value.map((item): ParsedImage => {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) throw new SubmissionError("invalid_image");
+    const raw = item as Record<string, unknown>;
+    const placement = { x: placementValue(raw.x), y: placementValue(raw.y), width: placementValue(raw.width), height: placementValue(raw.height) };
+    if (placement.width <= 0 || placement.height <= 0) throw new SubmissionError("invalid_image");
+    if (raw.data !== undefined && raw.keep === undefined && raw.data instanceof Uint8Array) return { ...placement, data: raw.data };
+    if (raw.keep !== undefined && raw.data === undefined && isId(raw.keep)) return { ...placement, keep: raw.keep };
+    throw new SubmissionError("invalid_image");
+  });
+  const kept = parsed.flatMap((image) => ("keep" in image ? [image.keep] : []));
+  if (new Set(kept).size !== kept.length) throw new SubmissionError("invalid_image");
+  return parsed;
 }
 
 function parseInput(input: unknown): ParsedSummary {
@@ -139,12 +166,22 @@ export async function saveSummary(db: Db, actor: Actor, teamId: number, occasion
   const slot = await db.materialSlot.findFirst({ where: { eventOccasionId: occasionId, slotType: SUMMARY_SLOT_TYPE }, select: { deadline: true } });
   if (!slot) throw new SubmissionError("slot_not_found");
 
-  // 画像の取り込み（CPU を使う）は、認可と年度の確認のあと、DB へ書く前に行う。1 枚でも取り込めなければ、本文も保存しない。
-  const normalized = images && (await Promise.all(images.map(normalizeSummaryImage)));
+  // 画像の取り込み（CPU を使う）は、認可と年度の確認のあと、DB へ書く前に行う。1 枚でも取り込めなければ、本文も保存しない。保存済みの画像（keep）は取り込み直さない。
+  const normalized = images && (await Promise.all(images.map(async (image) => ("data" in image ? { ...image, data: await normalizeSummaryImage(image.data) } : image))));
 
   const columns = { ...data, extraSections: data.extraSections as unknown as Prisma.InputJsonValue };
   // 概要の行と画像の入れ替えは、1 つのトランザクションで行う（片方だけ残る状態を作らない）。画像だけを変えた保存でも、最終更新日時は進む（upsert の update）。
   const write = async (tx: Db) => {
+    // keep が指す保存済みの画像の本体を、書き込みの前に読む。指す先が無ければ、何も書かずに断る。
+    const current = normalized?.some((image) => "keep" in image)
+      ? await tx.summaryImage.findMany({ where: { summary: { teamId, eventOccasionId: occasionId } }, select: { displayOrder: true, imageData: true } })
+      : [];
+    const rows = normalized?.map((image, index) => {
+      const { x, y, width, height } = image;
+      const imageData = "data" in image ? new Uint8Array(image.data) : current.find((row) => row.displayOrder === image.keep)?.imageData;
+      if (!imageData) throw new SubmissionError("invalid_image");
+      return { displayOrder: index + 1, imageData, x, y, width, height };
+    });
     // 同時に初回の保存が走っても、一意制約（チーム × 発表会）の上で 1 行に収まる。
     const { id: summaryId, ...saved } = await tx.summary.upsert({
       where: { teamId_eventOccasionId: { teamId, eventOccasionId: occasionId } },
@@ -152,12 +189,10 @@ export async function saveSummary(db: Db, actor: Actor, teamId: number, occasion
       update: { ...columns, lastSubmittedAt: now },
       select: { id: true, ...selectColumns },
     });
-    if (normalized) {
-      // 並びの入れ替えは、行を更新せず、消して入れ直す（06 summary_images の注。UNIQUE は DEFERRABLE にしない）。
+    if (rows) {
+      // 並びの入れ替えは、行を更新せず、消して入れ直す（06 summary_images の注。UNIQUE は DEFERRABLE にしない）。位置と大きさだけを変えた保存も同じ。
       await tx.summaryImage.deleteMany({ where: { summaryId } });
-      if (normalized.length > 0) {
-        await tx.summaryImage.createMany({ data: normalized.map((image, index) => ({ summaryId, displayOrder: index + 1, imageData: new Uint8Array(image) })) });
-      }
+      if (rows.length > 0) await tx.summaryImage.createMany({ data: rows.map((row) => ({ summaryId, ...row })) });
     }
     return saved;
   };
@@ -187,7 +222,7 @@ export async function getOwnSummary(db: Db, actor: Actor, teamId: number, occasi
 
 // 概要の画像（概要集・プレビュー・編集フォームが読む）。概要の本文と同じ線引きで返す（decisions.md 2026-10-20 の H-45 の行の①・H-60 の先行方針）：
 // 公開前の発表会は先生と自チームの生徒だけ（聴く生徒には forbidden）。生徒はアーカイブ済みの年度を読めない（「無い」と同じ occasion_not_found）。先生は全年度を読める。
-// 概要が無い・画像が無いときは空の配列。並びの順（display_order の昇順）で返す。画像は、保存した JPEG そのまま（取り込み時に縮小済み）。
+// 概要が無い・画像が無いときは空の配列。並びの順（display_order の昇順）で返す。画像は、保存した JPEG そのまま（取り込み時に縮小済み）と、紙面の上の位置と大きさ。
 export async function getSummaryImages(db: Db, actor: Actor, teamId: number, occasionId: number) {
   if (actor.role !== "teacher" && actor.role !== "student") throw new SubmissionError("forbidden");
   if (!isId(teamId) || !isId(occasionId)) throw new SubmissionError("invalid_input");
@@ -199,6 +234,6 @@ export async function getSummaryImages(db: Db, actor: Actor, teamId: number, occ
   return db.summaryImage.findMany({
     where: { summary: { teamId, eventOccasionId: occasionId } },
     orderBy: { displayOrder: "asc" },
-    select: { displayOrder: true, imageData: true },
+    select: { displayOrder: true, imageData: true, x: true, y: true, width: true, height: true },
   });
 }

@@ -107,7 +107,7 @@ aws s3 cp "$FILE" "$BUCKET/yse_compass-$(date +%Y%m%d-%H%M%S).dump"
 
 - **`docker-compose.yml` の `ports`**：2026-11-23 時点では `"5432:5432"`。AWS では `"127.0.0.1:5432:5432"` に限る（#157 の返事）。直す変更は #346。
 - **セキュリティグループ**：80 と 443 を開け、SSH は必要なときだけ、接続元を絞る（H-77 ②）。80 番は、証明書を HTTP-01 で取るためと、http を https へ転送するために開ける（§1 の合意 ④）。
-- **`AUTH_URL`**：Docker での代用（Caddy の背後）では、`AUTH_TRUST_HOST=true` だけだと、ルートを直接呼んだときの `redirect_uri` が `https://localhost:3000/...` になり、`AUTH_URL` に公開 URL を入れると公開ホスト名になった（`../docs/findings.md` F-26。Docker での代用）。移行のとき、`.env` に `AUTH_URL`（公開 URL）を入れる見込み。どちらを使うかは未決（`../docs/design/08-architecture.md` 8-7-3）で、Google でのサインインの往復で確かめる。
+- **`AUTH_URL`**：Docker での代用（Caddy の背後）では、`AUTH_TRUST_HOST=true` だけだと、ルートを直接呼んだときの `redirect_uri` が `https://localhost:3000/...` になり、`AUTH_URL` に公開 URL を入れると公開ホスト名になった（`../docs/findings.md` F-26）。移行のとき、`.env` に `AUTH_URL`（公開 URL）を入れる見込み。どちらを使うかは未決（`../docs/design/08-architecture.md` 8-7-3）で、Google でのサインインの往復で確かめる。
 - **AWS の料金**：#157 の見積りは米国の参考値だった。**東京の単価を、2026-11-28 に AWS の公開の価格データ（アカウント不要。EC2・EBS は 2026-11-24、VPC は 2026-11-25、S3 は 2026-11-27 の公開分）で引き直した。** 消費税・データ転送・t3 の CPU クレジットの追加料金は含まない。
 
 | 項目 | 東京の単価（USD） | 月 40 時間（仮） | 常時（730 時間） |

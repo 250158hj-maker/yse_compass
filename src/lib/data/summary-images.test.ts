@@ -1,4 +1,5 @@
 import { PrismaPg } from "@prisma/adapter-pg";
+import { getDocument, OPS, Util } from "pdfjs-dist/legacy/build/pdf.mjs";
 import sharp from "sharp";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
@@ -289,6 +290,26 @@ describeDb("getSummaryImages（画像の取得：概要の本文と同じ線引�
   });
 });
 
+// PDF の 1 ページ目に置かれた画像を、描いた順に読む（元の画素の大きさと、紙面に置くときの変換行列）。
+async function paintedImages(pdf: Uint8Array) {
+  const task = getDocument({ data: new Uint8Array(pdf) });
+  try {
+    const { fnArray, argsArray } = await (await (await task.promise).getPage(1)).getOperatorList();
+    const stack: number[][] = [];
+    let matrix = [1, 0, 0, 1, 0, 0];
+    const images: { pixels: number[]; matrix: number[] }[] = [];
+    fnArray.forEach((fn, i) => {
+      if (fn === OPS.save) stack.push(matrix);
+      else if (fn === OPS.restore) matrix = stack.pop()!;
+      else if (fn === OPS.transform) matrix = Util.transform(matrix, argsArray[i]);
+      else if (fn === OPS.paintImageXObject) images.push({ pixels: [argsArray[i][1], argsArray[i][2]], matrix });
+    });
+    return images;
+  } finally {
+    await task.destroy();
+  }
+}
+
 describeDb("previewSummary（SC-10 のプレビュー：保存前の入力から 1 ページの PDF）", () => {
   it("保存前の本文と、保存済みの画像の新しい位置で組む。1 ページで、DB は変えない", async () => {
     await inTransaction(async (db) => {
@@ -302,6 +323,19 @@ describeDb("previewSummary（SC-10 のプレビュー：保存前の入力から
       const saved = await db.summary.findFirstOrThrow({ where: { teamId: s.a.teamId } });
       expect([saved.introduction, saved.lastSubmittedAt]).toEqual(["はじめに", T0]);
       expect(await getSummaryImages(db, s.a.actor, s.a.teamId, s.occasionId)).toHaveLength(2);
+    });
+  });
+
+  it("images を省くと、保存済みの画像を、保存してある位置と大きさのまま並びの順に置く（空の配列は 0 枚）", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9883);
+      const second = { x: 300, y: 500, width: 100, height: 100 };
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED, 300, 200)), img(await jpeg(BLUE, 200, 200), second)] }, T0);
+      const preview = async (input: SummaryInput) => paintedImages(await previewSummary(db, s.a.actor, s.a.teamId, s.occasionId, input));
+      const omitted = await preview(TEXT);
+      expect(omitted.map((image) => image.pixels)).toEqual([[300, 200], [200, 200]]);
+      expect(omitted).toEqual(await preview({ ...TEXT, images: [{ keep: 1, ...AT }, { keep: 2, ...second }] }));
+      expect(await preview({ ...TEXT, images: [] })).toEqual([]);
     });
   });
 

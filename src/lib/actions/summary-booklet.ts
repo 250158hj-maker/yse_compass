@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { BookletError, generateSummaryBooklet, getSummaryBookletPlan, type BookletErrorCode, type BookletPlan } from "@/lib/data/summary-booklet";
 
 // 対応: docs/design/04-screen.md SC-11（生成の前に「この順で束ねます」の一覧を出す）・requirements.md §3-3。規則と認可の本体は lib/data/summary-booklet.ts にある（一次防衛線。先生だけ）。
-// ここは、サインイン済みのロールを取り出して渡し、BookletError を画面が扱える結果に直すだけの薄い層。PDF の生成は、別タブで開く形のため API（app/api/summary-booklet）にある。
+// ここは、サインイン済みのロールを取り出して渡し、BookletError を画面が扱える結果に直すだけの薄い層。SC-11 の画面は、生成の前の一覧と PDF の生成の両方をここから呼ぶ。
 
 export type BookletActionResult<T> = { ok: true; data: T } | { ok: false; code: BookletErrorCode | "unauthenticated" };
 

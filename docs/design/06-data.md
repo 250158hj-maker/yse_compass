@@ -5,7 +5,7 @@
 > **正典**：このファイル（テーブル定義の正典。**語彙の正典は `../glossary.md`**）
 > **更新のしかた**：上書き
 > **主担当**：蒲山
-> **最終更新**：2026-11-30（水戸）
+> **最終更新**：2026-12-01（蒲山）
 
 > [!note] 確定の範囲（2026-10-19・10-20・10-27 のレビュー対象）
 > **確定するのは次の部分だけ**（`../../AGENTS.md` 禁則7 の「確定の範囲」）。範囲の外は暫定のままで、決定の根拠として引用しない（禁則6）。
@@ -233,6 +233,10 @@ erDiagram
         int summary_id FK
         int display_order
         bytea image_data
+        float8 x
+        float8 y
+        float8 width
+        float8 height
     }
     PRESENTATION {
         int id PK
@@ -458,15 +462,20 @@ erDiagram
 | --- | --- | --- | --- | --- | --- |
 | id | serial | NOT NULL | — | PK | — |
 | summary_id | int | NOT NULL | — | FK → summaries.id・UNIQUE(summary_id, display_order) | 画像は概要の一部（`../decisions.md` 2026-10-29 の画像の置き場所の行）。概要 1 件に 0〜2 枚は H-53 の先行方針（同日のレイアウトの数え方の行も 0 枚を含む）。H-53 ① が決着したら、枚数はここで直す。**確定に含めない** |
-| display_order | int | NOT NULL | — | UNIQUE(summary_id, display_order) の一部 | 並び。1 から振る。**画像の位置と大きさは、画像ごとに保存する**（`../decisions.md` 2026-11-30 の概要ページの形の行の ①。2026-10-29 のレイアウトの数え方の行の ②〔配置は枚数から導き、保存しない〕を、画像について改めた）。その列はまだ足していない（列の形は 06 の主担当が決める）。重なりの順にこの列を使うかは `../open-questions.md` H-80 ①。**確定に含めない** |
+| display_order | int | NOT NULL | — | UNIQUE(summary_id, display_order) の一部 | 並び。1 から振る。**画像の位置と大きさは、画像ごとに保存する**（`../decisions.md` 2026-11-30 の概要ページの形の行の ①。2026-10-29 のレイアウトの数え方の行の ②〔配置は枚数から導き、保存しない〕を、画像について改めた）。列は下の `x`・`y`・`width`・`height`。重なりの順にこの列を使うかは `../open-questions.md` H-80 ①。**確定に含めない** |
 | image_data | bytea | NOT NULL | — | — | 画像の実体。保存するのは、サーバーが取り込み時に向きを直し・縮小し・メタデータを除いた JPEG（`../findings.md` F-17 の sharp の処理）で、**元の画像は保存しない**。形式・縮小の値・受け付ける容量は H-53 ④ が未決なので、この列の中身の規則は **06 の主担当の仮置き（H-53 ④ は未決）**で、`../open-questions.md` §7 の H-53 の行に、形式・縮小の先行方針は無い。仮置きしているのは、受ける形式・元の画像の容量と画素数の上限・縮める長辺・JPEG の品質で、値は `src/lib/summary-image-rules.ts` の定数だけに置く（ここには写さない。値を変えるとき、直す場所を 1 か所にするため）。**確定に含めない** |
+| x | double precision | NOT NULL | — | CHECK（有限の数） | 紙面（A4）の左端から画像の左端までの距離。pt。紙面の左上を原点とする（`../decisions.md` 2026-11-30 の概要ページの形の行の ①）。型・NULL・既定値・CHECK は **06 の主担当の仮置き**（同行の ① が 06 の主担当に任せた）。**確定に含めない** |
+| y | double precision | NOT NULL | — | CHECK（有限の数） | 紙面の上端から画像の上端までの距離。pt。ほかは `x` と同じ。**確定に含めない** |
+| width | double precision | NOT NULL | — | CHECK（有限の数で、0 より大きい） | 画像の幅。pt。ほかは `x` と同じ。**確定に含めない** |
+| height | double precision | NOT NULL | — | CHECK（有限の数で、0 より大きい） | 画像の高さ。pt。ほかは `x` と同じ。**確定に含めない** |
 
 > **このテーブルは、H-52 の先行方針（DB の列で組んでよい。列の形は 06 の主担当が決める）で足した暫定のもの**で、確定の範囲に含めない。H-53 ①（枚数と枠）・④（形式・容量・縮小）が決着して画像の持ち方が変われば、直す。足した理由は、画像の保存先が無いと概要入力（SC-10）の画像の保存を作れないため。
 > **列の形（別テーブル）の理由**：①**枚数の上限を DB に焼き込まない。** H-53 の先行方針は、枚数の上限（2）をコードの 1 箇所の定数に置く。`summaries` に画像の列を 2 つ足すと「2 枚」が DB の形になり、H-53 ① で枚数が変わると移行が要る。別テーブルなら、枚数が変わっても列は変わらない。②**概要の行を読むときに、画像のバイト列を読み込まない。** 概要の提出状況や本文は、画像なしで読める。画像が要るのは、概要集・プレビューを組むときだけ。③`summaries` の列を増やさないので、行の存在＝提出済み（6-6）を含む `summaries` の規則に触れない。
+> **位置と大きさの 4 列（06 の主担当の仮置き）**：①**型は `double precision`**。画面のドラッグとつまみで決まる値は小数になり、PDF の部品（react-pdf）も pt を小数で受けるため、丸めて持たない。②**NOT NULL・既定値なし**。画像は必ず紙面のどこかに置かれ、位置の無い画像という状態を作らない。足したばかりの画像の初めの位置は、画面が送る（`../open-questions.md` H-80 ③。画面の担当の仮置き）。③**CHECK は、有限の数であることと、幅・高さが正であることだけ**（H-80 ③ の既定）。紙面の外の値（負の値・紙面より大きい値）は断らない。はみ出した分は PDF で切る（`../decisions.md` 2026-11-30 の概要ページの形の行の ②）。`double precision` は `Infinity`・`NaN` を持てるので、CHECK で外す（6-7）。アプリ層（`src/lib/data/summaries.ts`）も同じ規則で、保存の前に `invalid_image` で断る。④**列を足す前からあった行**には、移行（`prisma/migrations/20261201060000_add_summary_image_placement`）で仮の値（`x = 0`・`y = 0`・`width = 100`・`height = 100`）を入れ、既定値はすぐ外した。**この値は移行のためだけのもので、初めの位置ではない**（足した時点で、画像を選ぶ入力欄はどの画面にも無く、該当する行はテストや手作業で入れたものに限られる見込み）。
 > **枚数の上限は DB の制約にしない**（`display_order` に CHECK を置かない）。上限（H-53 の先行方針で 2）は、コードの 1 箇所の定数で守る。
 > **並びの入れ替えは、行を更新せず、消して入れ直す前提**で、`UNIQUE(summary_id, display_order)` は `DEFERRABLE` にしない（`presentations.display_order` と違う）。行を更新して並べ替える操作が要ると分かったら見直す。
 > **画像だけを変えて保存したときも、`summaries.last_submitted_at` を更新する**（アプリ層・06 の主担当の仮置き。`first_submitted_at` は変えない）。差し替えの有無は 6-6 のとおり `summaries` の 2 つの日時から導くので、画像が別テーブルでも、画像だけの差し替えが日時に反映されるようにする。画像の行の入れ替えと `summaries` の日時の更新は、同じトランザクションで行う（片方だけ残る状態を作らない）。H-53 ④ や概要入力（SC-10）の保存の規則が決着して変わるなら、ここで直す。
-> **保存の規則（アプリ層・06 の主担当の仮置き。`src/lib/data/summaries.ts`）**：画像は本文の欄に数えない（画像だけの保存は、全欄が空の保存として断る：`empty_summary`。`../open-questions.md` H-37 の先行方針の「全欄が空の保存だけを断る」に画像を数えるかは、まだ決めていない）。`images` を指定しない保存は画像を変えず、配列を渡すとその配列で入れ替える（空の配列は全部消す）。
+> **保存の規則（アプリ層・06 の主担当の仮置き。`src/lib/data/summaries.ts`）**：画像は本文の欄に数えない（画像だけの保存は、全欄が空の保存として断る：`empty_summary`。`../open-questions.md` H-37 の先行方針の「全欄が空の保存だけを断る」に画像を数えるかは、まだ決めていない）。`images` を指定しない保存は画像を変えず、配列を渡すとその配列で入れ替える（空の配列は全部消す）。配列の要素は、新しい画像なら元のバイト列（`data`）、保存済みの画像なら今の並びの番号（`keep`）と、どちらも位置と大きさを持つ。`keep` で指せば、画像の本体を送り直さずに、位置と大きさ・並びだけを変えられる（本体は DB から写す。取り込みはやり直さない）。`keep` が保存済みの画像を指していない・同じ画像を 2 回指すときは `invalid_image`。位置と大きさだけを変えた保存も、画像を変えた保存と同じく `summaries.last_submitted_at` を進める（上の注。`../open-questions.md` H-80 ⑥ の既定）。
 > **参照動作は、既定のまま**（`summary_id` は NOT NULL の外部キーなので `ON DELETE RESTRICT`・`ON UPDATE CASCADE`。6-7）。概要の削除は持たない（`../decisions.md` 2026-07-26 のデータ保持の行）ので、通常の操作では働かない。
 > **画像のキャプション・代替テキストの列は足さない**（属性が正典に無い：禁則1。`05-output.md` 5-2-7 も「置かない」としている）。
 > **データ保持の根拠の読み直し（H-52 ③）とバックアップの扱い（H-52 ④・G-2）は、この表では決めない。** 画像を DB に置くので、DB のバックアップに画像が入る。1 枚あたりの大きさ・容量の見積りは、H-53 ④ が決まってから出す。
@@ -570,7 +579,7 @@ erDiagram
 | 遅延（提出状況一覧・§3-2） | `material_slots.deadline IS NOT NULL` かつ `submissions.first_submitted_at > material_slots.deadline`（概要枠は `summaries.first_submitted_at` と `slot_type='概要'` の `material_slots.deadline`）。**締切が未設定の枠は遅延判定の対象外**（H-27 先行方針） | **H-6 決着**（`../decisions.md` 2026-09-29）。**最終更新日時ではなく初回提出日時で判定する**ことで、期限内提出が差し替えで遅延に化ける問題を避ける |
 | 差し替えの有無（提出状況一覧・§3-2・§3-5 で最終更新日時を添えるか） | `material_slots.deadline IS NOT NULL` かつ `submissions.last_submitted_at > material_slots.deadline` かつ `submissions.last_submitted_at <> submissions.first_submitted_at`（概要枠は `summaries` の同名の列と `slot_type='概要'` の `material_slots.deadline`）。**締切が未設定の枠は対象外**（遅延と同じく H-27 先行方針）。**専用の列は持たない** | **H-6 決着**（`../decisions.md` 2026-09-29）。表示の規則は `../requirements.md` §3-2・§3-5（「締切後に差し替えがあれば最終更新日時も添える」）と `04-screen.md` SC-04・SC-06・SC-12。**2 つの日時から導くため、初回提出のときは 2 列に同じ値を入れることが前提**（下の注）。概要は、画像だけを変えた保存でも `summaries.last_submitted_at` を更新する（6-3 `summary_images` の注） |
 | 回種別の並び順 | `event_occasions.kind` をコード定義（6-4）の列挙順で並べる。DB列は持たない | 2026-07-24 |
-| 概要ページの画像の配置 | 画像ごとの位置と大きさ（紙面の左上を原点とする pt の 4 つの値）で決める。列はまだ無い（06 の主担当が足す）。暫定（6-3 `summary_images`） | `../decisions.md` 2026-11-30 の概要ページの形の行の ①（2026-10-29 のレイアウトの数え方の行の ② を、画像について改めた） |
+| 概要ページの画像の配置 | 画像ごとの位置と大きさ（紙面の左上を原点とする pt の 4 つの値。6-3 `summary_images` の `x`・`y`・`width`・`height`）で決める。暫定（6-3 `summary_images`） | `../decisions.md` 2026-11-30 の概要ページの形の行の ①（2026-10-29 のレイアウトの数え方の行の ② を、画像について改めた） |
 | 作品の年度 | `teams.class_id → classes.fiscal_year_id` | `../glossary.md` §6（作品はチーム×年度だが、チームは常に1年度のクラスに属するため独立列が不要） |
 | 資料枠の未提出集計（進捗の分母） | **必須枠（`is_required = true`）のみを分母とする。** 任意枠は未提出でも警告色を使わない | `../decisions.md` 2026-11-06（H-15 の決着。全画面この規則で揃える） |
 | 発表会単位の提出率（SC-02（T）の「提出率」・SC-03 の提出状況サマリ） | `(その発表会の必須資料枠〔is_required = true〕のすべてに提出の行があるチームの数) / (その発表会と同じ年度のチームの数)`。**チーム単位で数える。** 提出の行は、概要枠は `summaries`、他の必須枠は `submissions` にある。チームの年度は `teams.class_id → classes.fiscal_year_id`（上の「作品の年度」と同じ）。**チームが 0 件の発表会と、必須資料枠が 0 件の発表会は、数えない**（値を返さず、どちらの 0 件かを区別して返す。両方が 0 件のときはチームが 0 件として扱う）。判定は、この値を返すデータ層の関数が行う | §3-2・**H-61 決着**（`../decisions.md` 2026-10-23。必須の資料枠のセル単位の提出率を置き換えた）・**H-66 の②決着**（同 2026-10-30。0 件の扱い）。必須枠だけを数えるのは H-15 の決着（同 2026-11-06）に沿う |
@@ -595,7 +604,7 @@ erDiagram
 | 種別 | 数 | 対象 | 6-3 の位置 |
 | --- | --- | --- | --- |
 | `DEFERRABLE INITIALLY DEFERRED` | 1 | `presentations` の `UNIQUE(event_occasion_id, display_order)` | `presentations` |
-| `CHECK` 制約 | 5 | `users.role`／`event_occasions.kind`／`comments.label`（最初の実装では使わないが、当面残す）／`works.publication_consent`／`works.consent_set_by` と `publication_consent` の相関（`(publication_consent = 'unset') = (consent_set_by IS NULL)`） | `users`・`event_occasions`・`comments`・`works` |
+| `CHECK` 制約 | 6 | `users.role`／`event_occasions.kind`／`comments.label`（最初の実装では使わないが、当面残す）／`works.publication_consent`／`works.consent_set_by` と `publication_consent` の相関（`(publication_consent = 'unset') = (consent_set_by IS NULL)`）／`summary_images` の位置と大きさ（4 列が有限の数で、`width`・`height` が正。`Infinity`・`NaN` を外すため、`'-Infinity'`・`'Infinity'` と比べる。暫定のテーブルの分） | `users`・`event_occasions`・`comments`・`works`・`summary_images` |
 | 部分インデックス | 2 | 概要枠の部分ユニーク（`material_slots (event_occasion_id) WHERE slot_type = '概要'`）／`works` の `WHERE publication_consent = 'approved'`（6-5） | `material_slots`・6-5 |
 | 列の型の変更の移行（`USING`） | 1 本（6 列） | `material_slots.deadline`／`submissions`・`summaries` の `first_submitted_at`・`last_submitted_at`／`comments.created_at` を `timestamp` から `timestamptz` へ。各列に `USING "列" AT TIME ZONE 'UTC'` を付ける | `material_slots`・`submissions`・`summaries`・`comments` |
 

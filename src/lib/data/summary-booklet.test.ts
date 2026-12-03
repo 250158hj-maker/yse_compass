@@ -64,7 +64,7 @@ async function setup(db: Db, year: number, teamNames: string[]) {
 const jpeg = (color: string) => sharp({ create: { width: 300, height: 200, channels: 3, background: color } }).jpeg().toBuffer();
 
 async function submit(db: Db, occasionId: number, team: { teamId: number; actor: Actor }, withImage = false) {
-  const images = withImage ? [await jpeg("#336699")] : undefined;
+  const images = withImage ? [{ data: await jpeg("#336699"), x: 36, y: 120, width: 240, height: 160 }] : undefined;
   await saveSummary(db, team.actor, team.teamId, occasionId, { introduction: "はじめに", workOverview: "作品概要", images }, T0);
 }
 

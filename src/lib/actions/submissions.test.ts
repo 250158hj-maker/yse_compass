@@ -194,7 +194,8 @@ describeDb("提出の Server Action", () => {
 describeDb("概要の画像の Server Action", () => {
   // images は、画像 1 枚ずつを { data: バイト列 } の箱に入れて渡す。バイト列の配列をそのまま渡すと、React が Server Action の引数を受け取るとき、
   // 配列の中のバイト列の長さを合計して上限（既定 100 万）に数えるため、2 枚で約 1MB を超えると、関数に届く前に 500 になる（Issue #334）。箱で包むと数えられない。
-  const box = (data: Uint8Array) => ({ data });
+  // 位置と大きさ（pt）は、どの値でもよい。
+  const box = (data: Uint8Array) => ({ data, x: 36, y: 120, width: 240, height: 160 });
 
   it("画像つきで保存でき、取得できる。形の合わない画像は invalid_image、未サインインは unauthenticated、先生は保存できない", async () => {
     await inTransaction(async (db) => {
@@ -230,13 +231,13 @@ describeDb("概要の画像の Server Action", () => {
     });
   });
 
-  it("バイト列をそのまま渡す形・箱の中身がバイト列でない形・箱でない値は、invalid_image で断る（何も保存しない）", async () => {
+  it("バイト列をそのまま渡す形・箱の中身がバイト列でない形・箱でない値・位置と大きさの無い箱は、invalid_image で断る（何も保存しない）", async () => {
     await inTransaction(async (db) => {
       const s = await setup(db, 9868);
       const image = await sharp({ create: { width: 300, height: 200, channels: 3, background: "#336699" } }).jpeg().toBuffer();
       signInAs({ id: s.studentId, role: "student" });
       // バイト列をそのまま渡す形は、画面から送ると React の上限で通らない場合があるので、関数の側でも受けない（小さい画像で通ってしまい、大きい画像で初めて 500 になるのを避ける）。
-      for (const images of [[image], [box(image), image], [{ data: "文字列" }], [{ data: [1, 2, 3] }], [{}], [null], ["x"], "文字列", { data: image }]) {
+      for (const images of [[image], [box(image), image], [{ ...box(image), data: "文字列" }], [{ ...box(image), data: [1, 2, 3] }], [{}], [null], ["x"], "文字列", box(image), [{ data: image }]]) {
         expect(await saveSummaryAction(s.teamId, s.occasionId, { introduction: "a", images: images as never })).toEqual({ ok: false, code: "invalid_image" });
       }
       expect(await db.summary.count({ where: { teamId: s.teamId } })).toBe(0);

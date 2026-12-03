@@ -66,7 +66,7 @@ async function setup(db: Tx, year: number, options: { unsubmitted: boolean }) {
   };
   const a = await submit("A");
   const image = await sharp({ create: { width: 300, height: 200, channels: 3, background: "#336699" } }).jpeg().toBuffer();
-  await saveSummary(db, a.actor, a.teamId, occasion.id, { introduction: "はじめに", workOverview: "作品概要", images: [image] }, new Date("2026-11-01T00:00:00Z"));
+  await saveSummary(db, a.actor, a.teamId, occasion.id, { introduction: "はじめに", workOverview: "作品概要", images: [{ data: image, x: 36, y: 120, width: 240, height: 160 }] }, new Date("2026-11-01T00:00:00Z"));
   if (options.unsubmitted) await submit("B");
   return occasion.id;
 }

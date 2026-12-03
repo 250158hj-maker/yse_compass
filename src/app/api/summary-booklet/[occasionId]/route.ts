@@ -9,8 +9,8 @@ import { BookletError, generateSummaryBooklet, type BookletErrorCode } from "@/l
 //   ?skip=1        スキップするチームがあるのを、先生が了承した（SC-11 の確認）。無いと、スキップがあるとき 409 を返す。
 //   ?download=1    ダウンロードにする（無ければ別タブで開く形）。
 // ファイル名は H-50 の先行方針（<年度>_<発表会名>_概要集.pdf）。日本語は filename*=UTF-8''（RFC 5987）で渡す。ブラウザで保存したときの名前は未確認。
-// 結果の欄（ファイル名・ページ数・入ったチーム・スキップしたチーム）と PDF は、同じ 1 回の生成から出す（04 SC-11）。いまはこの応答が PDF だけを返すので、
-// 画面を本実装に置き換えるときに、結果の欄も同じ応答から渡す形を、画面の担当と決める。
+// SC-11 の画面は、この応答ではなく Server Action（lib/actions/summary-booklet.ts の generateSummaryBookletAction）を使う。
+// 結果の欄と PDF を同じ 1 回の生成から出すため（04 SC-11）。この応答は PDF だけを返す。このルートを残すかは決めていない。
 
 const STATUS: Record<BookletErrorCode, number> = {
   forbidden: 403,

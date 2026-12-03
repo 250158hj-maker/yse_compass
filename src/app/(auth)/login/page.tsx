@@ -2,13 +2,13 @@ import { Card } from "@/components/ui/Card";
 import { InlineNotice } from "@/components/ui/InlineNotice";
 import { loginErrorMessage } from "@/lib/auth-messages";
 import { GoogleSignInButton } from "./GoogleSignInButton";
-import { PersonaLogin } from "./PersonaLogin";
 
 // 対応: docs/design/04-screen.md SC-01（ログイン）／docs/requirements.md §3-6。Issue #184（モックの画面を本番仕様にする）・#185（自前のログイン画面）。
 // 見た目はモックのまま、「Google でログイン」を動くようにし、サインインが断られたとき（/login?error=<コード>）の案内を出す。
 // 画面で権限や戻り先の判定をしない：戻り先（callbackUrl）は、URL に付いてきたものを、判断せずに Action へ渡す。
 // すでにサインインしている人が開いたときも、そのまま表示する（ホームへ送る判定は、画面に書かない）。
-// モックの人物ログイン（PersonaLogin）は、置き換えの間も残す（#184）。
+// モックの人物ログイン（PersonaLogin）は外した。12/18 のデモでモックの画面（アーカイブ・公開許可管理）は見せず、入口を閉じる。
+// モックの画面のコードは残してあり、見せることになったら、このファイルに人物ログインを戻す。
 
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -60,8 +60,6 @@ export default async function LoginPage({
         )}
         <GoogleSignInButton callbackUrl={callbackUrl} />
       </Card>
-
-      <PersonaLogin />
     </div>
   );
 }

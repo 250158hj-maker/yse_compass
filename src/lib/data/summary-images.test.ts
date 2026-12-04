@@ -6,6 +6,7 @@ import { PrismaClient } from "@/generated/prisma/client";
 import { getSummaryImages, previewSummary, saveSummary, type SummaryInput } from "@/lib/data/summaries";
 import { readPdfText } from "@/test/pdf-text";
 import { setOccasionPublished } from "@/lib/data/slots";
+import { generateSummaryBooklet } from "@/lib/data/summary-booklet";
 import { createTeam } from "@/lib/data/teams";
 import { setupFiscalYear, setYearArchived, type Actor } from "@/lib/data/years";
 import { IMAGE_LONG_EDGE_PX, MAX_SUMMARY_IMAGES } from "@/lib/summary-image-rules";
@@ -15,7 +16,7 @@ import { describeDb } from "@/test/describe-db";
 // 画像の取り込み（向き・縮小・形式）の細部は summary-image.test.ts が見る。ここは、保存・取得・認可・日時の動きを見る。
 // 画像を保存する途中（概要の行の保存のあと・画像の入れ替えの前後）で失敗したときのロールバックは、トランザクションの中のテストでは再現できないので、確かめていない。
 
-type Db = Parameters<typeof saveSummary>[0] & Parameters<typeof setupFiscalYear>[0] & Parameters<typeof createTeam>[0] & Parameters<typeof setOccasionPublished>[0] & Pick<PrismaClient, "user" | "schoolClass" | "$transaction">;
+type Db = Parameters<typeof saveSummary>[0] & Parameters<typeof setupFiscalYear>[0] & Parameters<typeof createTeam>[0] & Parameters<typeof setOccasionPublished>[0] & Pick<PrismaClient, "user" | "schoolClass" | "work" | "presentation" | "$transaction">;
 
 class Rollback extends Error {}
 
@@ -349,6 +350,52 @@ describeDb("previewSummary（SC-10 のプレビュー：保存前の入力から
       await expectError(previewSummary(db, teacher, s.a.teamId, s.occasionId, TEXT), "forbidden");
       // 概要が無くても、本文だけなら組める。
       expect((await readPdfText(await previewSummary(db, s.a.actor, s.a.teamId, s.occasionId, TEXT))).length).toBe(1);
+    });
+  });
+});
+
+describeDb("previewSummary の線引き", () => {
+  it("チームと年度の合わない発表会は occasion_not_found。公開した発表会でも、他チームの生徒は forbidden", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9884);
+      const other = await setup(db, 9885);
+      await expectError(previewSummary(db, s.a.actor, s.a.teamId, other.occasionId, TEXT), "occasion_not_found");
+      await setOccasionPublished(db, teacher, s.occasionId, true);
+      await expectError(previewSummary(db, s.b.actor, s.a.teamId, s.occasionId, TEXT), "forbidden");
+    });
+  });
+
+  it("アーカイブ済みの年度でも、自チームの生徒は組める。他のチームの画像は混ざらない", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9886);
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED, 300, 200))] }, T0);
+      await saveSummary(db, s.b.actor, s.b.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(BLUE, 200, 200)), img(await jpeg(GREEN, 120, 80))] }, T0);
+      await setYearArchived(db, teacher, s.fiscalYearId, true);
+      const painted = await paintedImages(await previewSummary(db, s.a.actor, s.a.teamId, s.occasionId, TEXT));
+      expect(painted.map((image) => image.pixels)).toEqual([[300, 200]]);
+      await expectError(previewSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [{ keep: 2, ...AT }] }), "invalid_image");
+    });
+  });
+});
+
+describeDb("プレビューと概要集は、同じ入力から同じ紙面になる（requirements.md §3-3 の受け入れ基準）", () => {
+  it("ヘッダ（作品名・クラス・チーム名・メンバー名）と本文の文字と位置が、ページ番号を除いて一致する", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9881);
+      // 結びついた利用者がいるメンバーは利用者の名前、いないメンバーはメンバー行の名前で出る。
+      await db.user.update({ where: { id: Number(s.a.actor.userId) }, data: { name: "山田太郎" } });
+      await db.teamMember.create({ data: { teamId: s.a.teamId, name: "佐藤" } });
+      await db.work.upsert({ where: { teamId: s.a.teamId }, create: { teamId: s.a.teamId, title: "作品の名前" }, update: { title: "作品の名前" } });
+      const input: SummaryInput = { ...TEXT, techStack: "道具", closing: "結び", extraSections: [{ heading: "自由な見出し", body: "自由な本文" }] };
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, input, T0);
+
+      const preview = await readPdfText(await previewSummary(db, s.a.actor, s.a.teamId, s.occasionId, input));
+      const booklet = await readPdfText((await generateSummaryBooklet(db, teacher, s.occasionId, { skipConfirmed: true })).pdf);
+
+      const page = booklet[1].items.filter((item) => item.y > 40);
+      expect(page).toEqual(preview[0].items);
+      const printed = page.map((item) => item.str).join("");
+      for (const word of ["作品の名前", "IG21", "A9881", "山田太郎・佐藤", "自由な本文", "結び"]) expect(printed).toContain(word);
     });
   });
 });

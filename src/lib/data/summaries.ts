@@ -2,7 +2,7 @@ import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { isId } from "@/lib/ids";
 import { SUMMARY_SLOT_TYPE } from "@/lib/data/slots";
 import { normalizeSummaryImage } from "@/lib/data/summary-image";
-import { renderSummaryPreview } from "@/lib/pdf/summary-booklet";
+import { renderSummaryPreview, type BookletTeam } from "@/lib/pdf/summary-booklet";
 import { isLate, isMemberOf, SubmissionError } from "@/lib/data/submissions";
 import type { Actor } from "@/lib/data/years";
 import { MAX_SUMMARY_IMAGES } from "@/lib/summary-image-rules";
@@ -173,7 +173,15 @@ export async function saveSummary(db: Db, actor: Actor, teamId: number, occasion
   const columns = { ...data, extraSections: data.extraSections as unknown as Prisma.InputJsonValue };
   // 概要の行と画像の入れ替えは、1 つのトランザクションで行う（片方だけ残る状態を作らない）。画像だけを変えた保存でも、最終更新日時は進む（upsert の update）。
   const write = async (tx: Db) => {
-    // keep が指す保存済みの画像の本体を、書き込みの前に読む。指す先が無ければ、何も書かずに断る。
+    // 同時に初回の保存が走っても、一意制約（チーム × 発表会）の上で 1 行に収まる。
+    const { id: summaryId, ...saved } = await tx.summary.upsert({
+      where: { teamId_eventOccasionId: { teamId, eventOccasionId: occasionId } },
+      create: { teamId, eventOccasionId: occasionId, ...columns, firstSubmittedAt: now, lastSubmittedAt: now },
+      update: { ...columns, lastSubmittedAt: now },
+      select: { id: true, ...selectColumns },
+    });
+    // keep が指す保存済みの画像の本体は、概要の行を書いたあとに読む。先に読むと、同じチームの別の保存が消した画像を、行のロックを待ったあとで書き戻しうる。
+    // 指す先が無ければ断る（トランザクションごと取り消すので、本文も残らない）。
     const current = normalized?.some((image) => "keep" in image)
       ? await tx.summaryImage.findMany({ where: { summary: { teamId, eventOccasionId: occasionId } }, select: { displayOrder: true, imageData: true } })
       : [];
@@ -182,13 +190,6 @@ export async function saveSummary(db: Db, actor: Actor, teamId: number, occasion
       const imageData = "data" in image ? new Uint8Array(image.data) : current.find((row) => row.displayOrder === image.keep)?.imageData;
       if (!imageData) throw new SubmissionError("invalid_image");
       return { displayOrder: index + 1, imageData, x, y, width, height };
-    });
-    // 同時に初回の保存が走っても、一意制約（チーム × 発表会）の上で 1 行に収まる。
-    const { id: summaryId, ...saved } = await tx.summary.upsert({
-      where: { teamId_eventOccasionId: { teamId, eventOccasionId: occasionId } },
-      create: { teamId, eventOccasionId: occasionId, ...columns, firstSubmittedAt: now, lastSubmittedAt: now },
-      update: { ...columns, lastSubmittedAt: now },
-      select: { id: true, ...selectColumns },
     });
     if (rows) {
       // 並びの入れ替えは、行を更新せず、消して入れ直す（06 summary_images の注。UNIQUE は DEFERRABLE にしない）。位置と大きさだけを変えた保存も同じ。
@@ -241,6 +242,30 @@ export async function getSummaryImages(db: Db, actor: Actor, teamId: number, occ
   });
 }
 
+// 紙面の 1 チーム分（BookletTeam）の、チームの側の読み取りと組み立て。プレビューと概要集（summary-booklet.ts）の両方が使う（同じ入力から同じ紙面にするため）。
+export const bookletTeamSelect = {
+  name: true,
+  class: { select: { name: true } },
+  work: { select: { title: true } },
+  // 登録の順（team_members.id の順。H-69 ②(a)）。表示名は、結びついた利用者がいればそのフルネーム、いなければメンバー行の名前（06 6-6）。
+  members: { orderBy: { id: "asc" }, select: { name: true, user: { select: { name: true } } } },
+} satisfies Prisma.TeamSelect;
+
+export function toBookletTeam(
+  team: Prisma.TeamGetPayload<{ select: typeof bookletTeamSelect }>,
+  body: Pick<BookletTeam, "introduction" | "workOverview" | "techStack" | "closing" | "extraSections">,
+  images: BookletTeam["images"],
+): BookletTeam {
+  return {
+    className: team.class.name,
+    teamName: team.name,
+    memberNames: team.members.map((m) => m.user?.name ?? m.name),
+    workTitle: team.work?.title ?? null,
+    ...body,
+    images,
+  };
+}
+
 // SC-10 のプレビュー（decisions.md 2026-11-30 の概要ページの形の行 ③）：保存する前の入力から、概要集と同じ部品で組んだ、そのチームの 1 ページの PDF を返す。
 // 本文は保存と同じ規則で確かめる（全欄が空は empty_summary）。画像は保存済みのもの（keep）だけを受け、新しい画像（data）は受けない（invalid_image）：
 // プレビューのたびに画像を送り直して取り込み直さないため。新しい画像は、先に保存してから位置を決める（06 の主担当の仮置き。H-80 ⑤ の範囲）。
@@ -255,16 +280,7 @@ export async function previewSummary(db: Db, actor: Actor, teamId: number, occas
   if (!(await isMemberOf(db, actor, teamId))) throw new SubmissionError("forbidden");
   await loadTeamAndOccasion(db, teamId, occasionId);
 
-  const team = await db.team.findUniqueOrThrow({
-    where: { id: teamId },
-    select: {
-      name: true,
-      class: { select: { name: true } },
-      work: { select: { title: true } },
-      // 概要集と同じ（登録の順・結びついた利用者のフルネーム。summary-booklet.ts）。
-      members: { orderBy: { id: "asc" }, select: { name: true, user: { select: { name: true } } } },
-    },
-  });
+  const team = await db.team.findUniqueOrThrow({ where: { id: teamId }, select: bookletTeamSelect });
   const current =
     images?.length === 0
       ? []
@@ -278,12 +294,5 @@ export async function previewSummary(db: Db, actor: Actor, teamId: number, occas
     if (!row) throw new SubmissionError("invalid_image");
     return { data: row.imageData, x: image.x, y: image.y, width: image.width, height: image.height };
   });
-  return renderSummaryPreview({
-    className: team.class.name,
-    teamName: team.name,
-    memberNames: team.members.map((m) => m.user?.name ?? m.name),
-    workTitle: team.work?.title ?? null,
-    ...data,
-    images: placed,
-  });
+  return renderSummaryPreview(toBookletTeam(team, data, placed));
 }

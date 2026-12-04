@@ -1,11 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { FormField, fieldClassName } from "@/components/ui/FormField";
 import { InlineNotice } from "@/components/ui/InlineNotice";
-import { saveSummaryAction } from "@/lib/actions/submissions";
+import { getSummaryImagesAction, saveSummaryAction } from "@/lib/actions/submissions";
+import { MAX_IMAGE_INPUT_BYTES, MAX_SUMMARY_IMAGES } from "@/lib/summary-image-rules";
+import { summaryErrorMessage } from "@/lib/summary-messages";
 import {
   EXTRA_HEADING_HINT,
   SUMMARY_FIELDS,
@@ -13,7 +16,7 @@ import {
   extraHeadingLabel,
   type CoreFieldKey,
 } from "@/lib/summary-fields";
-import { SummaryPreview, type PreviewHeader } from "./SummaryPreview";
+import { PAGE_H, PAGE_W, SummaryPaper, type PlacedImage } from "./SummaryPaper";
 import { useSummaryAction } from "./use-summary-action";
 
 export type SummaryInitial = Record<CoreFieldKey, string> & {
@@ -29,17 +32,50 @@ export function SummaryForm({
   occasionId,
   maxExtraSections,
   initial,
+  initialImages,
   submitted,
-  previewHeader,
+  notice,
+  lastUpdated,
 }: {
   teamId: number;
   occasionId: number;
   maxExtraSections: number;
   initial: SummaryInitial;
+  initialImages: PlacedImage[];
   submitted: boolean;
-  previewHeader: PreviewHeader;
+  // 入力欄の上に出す注意書き。拡大している間は隠す。最終更新の表示は、拡大していても出す。
+  notice: React.ReactNode;
+  lastUpdated: React.ReactNode;
 }) {
+  const router = useRouter();
   const { run, pending, error, clearError } = useSummaryAction();
+  // 画像：保存済みの画像の位置と大きさ（紙面の pt）。足した時点で保存され、位置の変更・削除は「提出する／更新する」で保存される。
+  const [images, setImages] = useState<PlacedImage[]>(initialImages);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [imageBusy, setImageBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  // 拡大：入力欄を隠して、紙面をページの幅いっぱいに見せる。入力欄は消さずに隠すだけなので、打った文字や保存前の変更は残る。
+  const [expanded, setExpanded] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const firstRender = useRef(true);
+
+  // 拡大している間は、Esc で入力に戻る。切り替えたら、ページの先頭の位置に合わせる。
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    wrapRef.current?.scrollIntoView({ block: "start" });
+  }, [expanded]);
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setExpanded(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [expanded]);
   const [core, setCore] = useState<Record<CoreFieldKey, string>>({
     introduction: initial.introduction,
     workOverview: initial.workOverview,
@@ -56,21 +92,89 @@ export function SummaryForm({
     clearError();
   }
 
+  // プレビューと保存に渡す本文（画像は別に持つ）。
+  const baseInput = {
+    ...core,
+    extraSections: extras.map((x) => ({ heading: x.heading, body: x.body })),
+  };
+  const toKeep = (list: PlacedImage[]) => list.map(({ keep, x, y, width, height }) => ({ keep, x, y, width, height }));
+
+  // 保存のあとは、保存された並び（display_order）に合わせて、画像の番号を読み直す。
+  async function reloadImages() {
+    const list = await getSummaryImagesAction(teamId, occasionId);
+    if (list.ok) setImages(list.data.map((im) => ({ keep: im.displayOrder, x: im.x, y: im.y, width: im.width, height: im.height })));
+  }
+
+  function chooseFile() {
+    setImageError(null);
+    if (images.length >= MAX_SUMMARY_IMAGES) {
+      setImageError(`画像は ${MAX_SUMMARY_IMAGES} 枚までです。`);
+      return;
+    }
+    fileRef.current?.click();
+  }
+
+  function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (file.size > MAX_IMAGE_INPUT_BYTES) {
+      setImageError(`画像は 1 枚 ${MAX_IMAGE_INPUT_BYTES / 1024 / 1024}MB までです。`);
+      return;
+    }
+    void addImage(file);
+  }
+
+  // 新しい画像は、先に保存する（プレビューが受けるのは保存済みの画像だけ）。初めの位置は、縦横比を保ち、紙面の中央に、幅は紙面の半分（画面の仮置き）。
+  async function addImage(file: File) {
+    setImageBusy(true);
+    setImageError(null);
+    setDone(null);
+    try {
+      const bitmap = await createImageBitmap(file);
+      const ratio = bitmap.height / bitmap.width;
+      bitmap.close();
+      const width = PAGE_W / 2;
+      const height = width * ratio;
+      const data = new Uint8Array(await file.arrayBuffer());
+      const doneText = submitted ? "概要を更新しました。" : "概要を提出しました。";
+      const res = await saveSummaryAction(teamId, occasionId, {
+        ...baseInput,
+        images: [...toKeep(images), { data, x: (PAGE_W - width) / 2, y: (PAGE_H - height) / 2, width, height }],
+      });
+      if (!res.ok) {
+        // 本文が全部空のときの拒否は関数が返す（画面では判定しない）。画像を足す場面に合わせた文にする。
+        setImageError(res.code === "empty_summary" ? "画像は、本文を書いてから足せます。" : summaryErrorMessage(res.code));
+        return;
+      }
+      await reloadImages();
+      setDone(doneText);
+      router.refresh();
+    } catch {
+      setImageError("画像を読み込めませんでした。JPEG か PNG を選んでください。");
+    } finally {
+      setImageBusy(false);
+    }
+  }
+
   return (
     <>
+    {!expanded && notice}
+    {lastUpdated}
+    <div ref={wrapRef} className={expanded ? "" : "lg:grid lg:grid-cols-2 lg:gap-8"}>
     <form
-      className="mt-6 flex flex-col"
+      ref={formRef}
+      className={expanded ? "hidden" : "mt-6 flex flex-col"}
       onSubmit={(e) => {
         e.preventDefault();
         setDone(null);
         const doneText = submitted ? "概要を更新しました。" : "概要を提出しました。";
         run(
-          () =>
-            saveSummaryAction(teamId, occasionId, {
-              ...core,
-              extraSections: extras.map((x) => ({ heading: x.heading, body: x.body })),
-            }),
-          () => setDone(doneText),
+          () => saveSummaryAction(teamId, occasionId, { ...baseInput, images: toKeep(images) }),
+          () => {
+            setDone(doneText);
+            void reloadImages();
+          },
         );
       }}
     >
@@ -149,6 +253,26 @@ export function SummaryForm({
         );
       })}
 
+      <div className="mb-4">
+        <p className="text-sm font-medium text-slate-900">画像</p>
+        <p className="mt-1 text-xs text-slate-500">
+          画像を足すと、その場で概要が保存され、提出済みとして数えられます。足した画像は、紙面の上で動かせます。位置の変更と削除は、「{submitted ? "概要を更新する" : "概要を提出する"}」で保存されます。
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <Button type="button" variant="secondary" onClick={chooseFile} disabled={imageBusy}>
+            {imageBusy ? "保存しています…" : "画像を足す"}
+          </Button>
+          <span className="text-xs text-slate-500">
+            {images.length} / {MAX_SUMMARY_IMAGES} 枚
+          </span>
+          <input ref={fileRef} type="file" accept="image/jpeg,image/png" className="hidden" onChange={onFile} />
+        </div>
+        {imageError && (
+          <div className="mt-2">
+            <InlineNotice tone="danger">{imageError}</InlineNotice>
+          </div>
+        )}
+      </div>
       {error && (
         <div className="mb-3">
           <InlineNotice tone="danger">{error}</InlineNotice>
@@ -163,7 +287,41 @@ export function SummaryForm({
         {submitted ? "概要を更新する" : "概要を提出する"}
       </Button>
     </form>
-    <SummaryPreview header={previewHeader} core={core} extras={extras.map((x) => ({ heading: x.heading, body: x.body }))} />
+    <div className={expanded ? "" : "lg:sticky lg:top-4 lg:self-start"}>
+      {expanded && (
+        <div className="mt-6 flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" variant="secondary" onClick={chooseFile} disabled={imageBusy}>
+              {imageBusy ? "保存しています…" : "画像を足す"}
+            </Button>
+            <span className="text-xs text-slate-500">
+              {images.length} / {MAX_SUMMARY_IMAGES} 枚
+            </span>
+            <Button type="button" variant="primary" disabled={pending} onClick={() => formRef.current?.requestSubmit()}>
+              {submitted ? "概要を更新する" : "概要を提出する"}
+            </Button>
+            <span className="text-xs text-slate-500">入力に戻るには、紙面の右上のボタンか、Esc キーを使います。</span>
+          </div>
+          {imageError && <InlineNotice tone="danger">{imageError}</InlineNotice>}
+          {error && <InlineNotice tone="danger">{error}</InlineNotice>}
+          {done && !error && <InlineNotice tone="info">{done}</InlineNotice>}
+        </div>
+      )}
+      <SummaryPaper
+        teamId={teamId}
+        occasionId={occasionId}
+        input={baseInput}
+        images={images}
+        onChange={setImages}
+        onRemove={(i) => {
+          setImages(images.filter((_, k) => k !== i));
+          setDone(null);
+        }}
+        expanded={expanded}
+        onToggleExpand={() => setExpanded((v) => !v)}
+      />
+    </div>
+    </div>
     </>
   );
 }

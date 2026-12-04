@@ -7,12 +7,15 @@ import { Card } from "@/components/ui/Card";
 import { FormField, fieldClassName } from "@/components/ui/FormField";
 import { InlineNotice } from "@/components/ui/InlineNotice";
 import { createTeamAction } from "@/lib/actions/teams";
+import { decodeRosterBytes, parseRoster, type RosterEntry } from "@/lib/roster-csv";
+import { RosterPicker } from "./RosterPicker";
 import { useTeamAction } from "./use-team-action";
 
 type YearOption = { id: number; year: number; classes: { id: number; name: string }[] };
-type MemberRow = { key: number; name: string; autoFocus?: boolean };
+// rosterId があるのは、名簿から選んだ行（氏名は直さず、そのまま使う）。無いのは、手で入れる行。
+type MemberRow = { key: number; name: string; rosterId?: number; autoFocus?: boolean };
 
-// 先生がチームを作る（#6）。名簿は 1 人ずつ入力（H-40 の先行方針）。リーダーはこのフォームでは指定を必須にする（`decisions.md` 2026-10-20。データ層は省略できる）。
+// 先生がチームを作る（#6）。名簿は 1 人ずつ入力（H-40 の先行方針）か、名簿の CSV を読み込んで選ぶ（H-40 の選択肢 C）。リーダーはこのフォームでは指定を必須にする（`decisions.md` 2026-10-20。データ層は省略できる）。
 // どの年度のクラスに作るかが見えるように、年度を先頭に置く（H-54 の先行方針に対する水戸さんの条件）。
 export function CreateTeamForm({ years, initialYearId }: { years: YearOption[]; initialYearId: number }) {
   const router = useRouter();
@@ -26,6 +29,32 @@ export function CreateTeamForm({ years, initialYearId }: { years: YearOption[]; 
   const [nextKey, setNextKey] = useState(2);
   const [leaderKey, setLeaderKey] = useState<number | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [roster, setRoster] = useState<RosterEntry[] | null>(null);
+  const [rosterError, setRosterError] = useState<string | null>(null);
+
+  async function loadRoster(e: React.ChangeEvent<HTMLInputElement>) {
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file) return;
+    input.value = ""; // 同じファイルを選び直せるようにする。
+    let entries: RosterEntry[] = [];
+    try {
+      entries = parseRoster(decodeRosterBytes(await file.arrayBuffer()));
+    } catch {
+      // 下の案内にまとめる。
+    }
+    if (entries.length === 0) return setRosterError("名簿を読み取れませんでした。3 列目に氏名がある CSV を選んでください。");
+    setRosterError(null);
+    setRoster(entries);
+    // 読み込み直したら、前の名簿との対応は外して、手で入れた行と同じにする。空の行は残さない。
+    setMembers((cur) => cur.filter((m) => m.name.trim() !== "").map(({ key, name }) => ({ key, name })));
+  }
+
+  function toggleRoster(entry: RosterEntry, checked: boolean) {
+    if (!checked) return setMembers((cur) => cur.filter((m) => m.rosterId !== entry.id));
+    setMembers((cur) => [...cur.filter((m) => m.name.trim() !== ""), { key: nextKey, name: entry.name, rosterId: entry.id }]);
+    setNextKey(nextKey + 1);
+  }
 
   function changeYear(id: number) {
     setYearId(id);
@@ -36,8 +65,9 @@ export function CreateTeamForm({ years, initialYearId }: { years: YearOption[]; 
   function nextRowOnEnter(e: React.KeyboardEvent<HTMLInputElement>, index: number) {
     if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
     e.preventDefault();
-    if (index < members.length - 1) {
-      document.getElementById(`member-name-${members[index + 1].key}`)?.focus();
+    const next = members.slice(index + 1).find((m) => m.rosterId === undefined);
+    if (next) {
+      document.getElementById(`member-name-${next.key}`)?.focus();
       return;
     }
     if (members[index].name.trim() === "") return;
@@ -105,18 +135,39 @@ export function CreateTeamForm({ years, initialYearId }: { years: YearOption[]; 
           <legend className="mb-1 text-sm font-medium text-slate-700">
             メンバー（氏名）<span className="ml-1 text-rose-600">*</span>
           </legend>
+          <div className="mb-2">
+            <label className="inline-block cursor-pointer rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 focus-within:ring-2 focus-within:ring-brand-600">
+              {roster ? "名簿 CSV を選び直す" : "名簿 CSV を読み込む"}
+              <input type="file" accept=".csv,text/csv" className="sr-only" onChange={loadRoster} />
+            </label>
+          </div>
+          {rosterError && <InlineNotice tone="danger">{rosterError}</InlineNotice>}
+          {roster && (
+            <>
+              <RosterPicker
+                roster={roster}
+                selectedIds={new Set(members.flatMap((m) => (m.rosterId === undefined ? [] : [m.rosterId])))}
+                onToggle={toggleRoster}
+              />
+              <p className="mb-1 text-sm text-slate-700">選んだメンバー（{members.filter((m) => m.name.trim() !== "").length} 人）</p>
+            </>
+          )}
           <div className="space-y-2">
             {members.map((m, i) => (
               <div key={m.key} className="flex items-center gap-2">
-                <input
-                  id={`member-name-${m.key}`}
-                  aria-label={`メンバー ${i + 1} の氏名`}
-                  className={fieldClassName}
-                  value={m.name}
-                  autoFocus={m.autoFocus}
-                  onKeyDown={(e) => nextRowOnEnter(e, i)}
-                  onChange={(e) => setMembers(members.map((x) => (x.key === m.key ? { ...x, name: e.target.value } : x)))}
-                />
+                {m.rosterId === undefined ? (
+                  <input
+                    id={`member-name-${m.key}`}
+                    aria-label={`メンバー ${i + 1} の氏名`}
+                    className={fieldClassName}
+                    value={m.name}
+                    autoFocus={m.autoFocus}
+                    onKeyDown={(e) => nextRowOnEnter(e, i)}
+                    onChange={(e) => setMembers(members.map((x) => (x.key === m.key ? { ...x, name: e.target.value } : x)))}
+                  />
+                ) : (
+                  <span className="min-w-0 flex-1 text-sm text-slate-900">{m.name}</span>
+                )}
                 <label className="flex shrink-0 items-center gap-1 text-sm text-slate-600">
                   <input type="radio" name="leader" checked={leaderKey === m.key} onChange={() => setLeaderKey(m.key)} />
                   リーダー
@@ -124,11 +175,12 @@ export function CreateTeamForm({ years, initialYearId }: { years: YearOption[]; 
                 <Button
                   type="button"
                   className="shrink-0 whitespace-nowrap"
-                  disabled={members.length === 1}
-                  aria-label={`メンバー ${i + 1} の行を消す`}
+                  // 手入力だけのときは、最後の 1 行は消さない。
+                  disabled={!roster && members.length === 1}
+                  aria-label={`メンバー ${i + 1} を外す`}
                   onClick={() => setMembers(members.filter((x) => x.key !== m.key))}
                 >
-                  この行を消す
+                  外す
                 </Button>
               </div>
             ))}
@@ -141,14 +193,14 @@ export function CreateTeamForm({ years, initialYearId }: { years: YearOption[]; 
               setNextKey(nextKey + 1);
             }}
           >
-            メンバーを足す
+            {roster ? "手入力で追加" : "メンバーを追加"}
           </Button>
         </fieldset>
 
         {(formError ?? error) && <InlineNotice tone="danger">{formError ?? error}</InlineNotice>}
         <div className="mt-4">
           <Button type="submit" variant="primary" disabled={pending}>
-            {pending ? "作成中…" : "チームを作る"}
+            {pending ? "作成中…" : "作成する"}
           </Button>
         </div>
       </form>

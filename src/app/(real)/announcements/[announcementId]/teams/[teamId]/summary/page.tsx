@@ -101,7 +101,7 @@ export default async function SummaryPage({ params }: { params: Promise<{ announ
       <SummaryForm
         notice={
           <div className="mt-4">
-            <InlineNotice tone="info">概要はシステム統一レイアウトで概要集に束ねられます。フォント・レイアウトの個別調整はできません。</InlineNotice>
+            <InlineNotice tone="info">概要は、システムの統一レイアウトで概要集に束ねられます。字体・字の大きさ・文字の枠は変えられません。画像の位置と大きさは、紙面の上で決められます。</InlineNotice>
           </div>
         }
         lastUpdated={summary && <p className="mt-2 text-xs text-slate-400">最終更新 {formatDateTime(summary.lastSubmittedAt.toISOString())}</p>}

@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { FormField, fieldClassName } from "@/components/ui/FormField";
 import { InlineNotice } from "@/components/ui/InlineNotice";
 import { getSummaryImagesAction, saveSummaryAction } from "@/lib/actions/submissions";
-import { MAX_IMAGE_INPUT_BYTES, MAX_SUMMARY_IMAGES } from "@/lib/summary-image-rules";
+import { ACCEPTED_IMAGE_FORMATS, MAX_IMAGE_INPUT_BYTES, MAX_SUMMARY_IMAGES } from "@/lib/summary-image-rules";
 import { summaryErrorMessage } from "@/lib/summary-messages";
 import {
   EXTRA_HEADING_HINT,
@@ -24,6 +24,10 @@ export type SummaryInitial = Record<CoreFieldKey, string> & {
 };
 
 type ExtraRow = { key: number; heading: string; body: string };
+
+// 受け付ける形式は、データ層と同じ定数から組む（決着したら、定数のファイルだけを直せば、選べる形式と案内がそろう）。
+const ACCEPT_ATTRIBUTE = ACCEPTED_IMAGE_FORMATS.map((f) => `image/${f}`).join(",");
+const FORMAT_LABEL = ACCEPTED_IMAGE_FORMATS.map((f) => f.toUpperCase()).join(" か ");
 
 // 概要入力（SC-10）。項目の並び・ラベル・説明文は lib/summary-fields.ts の一覧（H-37 の先行方針〔L2〕。あとで変わりうるので 1 か所に置く）を回して描く。
 // 空の欄の扱い・自由な欄の見出しの確認・全部が空のときの拒否は、関数が行う（画面では判定しない）。自由な欄を足せる最大数だけ、サーバーから受けて、足すボタンを出し分ける。
@@ -153,7 +157,7 @@ export function SummaryForm({
         ratio = bitmap.height / bitmap.width;
         bitmap.close();
       } catch {
-        setImageError("画像を読み込めませんでした。JPEG か PNG を選んでください。");
+        setImageError(`画像を読み込めませんでした。${FORMAT_LABEL} を選んでください。`);
         return;
       }
       const width = PAGE_W / 2;
@@ -282,7 +286,9 @@ export function SummaryForm({
       <div className="mb-4">
         <p className="text-sm font-medium text-slate-900">画像</p>
         <p className="mt-1 text-xs text-slate-500">
-          画像を足すと、その場で概要が保存され、提出済みとして数えられます。足した画像は、紙面の上で動かせます。位置の変更と削除は、「{submitted ? "概要を更新する" : "概要を提出する"}」で保存されます。
+          画像を足すと、今の内容（画像の移動・削除を含む）が提出されます。
+          <br />
+          移動や削除だけのときは「{submitted ? "概要を更新する" : "概要を提出する"}」で保存します。
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <Button type="button" variant="secondary" onClick={chooseFile} disabled={locked}>
@@ -291,7 +297,7 @@ export function SummaryForm({
           <span className="text-xs text-slate-500">
             {images.length} / {MAX_SUMMARY_IMAGES} 枚
           </span>
-          <input ref={fileRef} type="file" accept="image/jpeg,image/png" className="hidden" onChange={onFile} />
+          <input ref={fileRef} type="file" accept={ACCEPT_ATTRIBUTE} className="hidden" onChange={onFile} />
         </div>
         {imageError && (
           <div className="mt-2">
@@ -328,6 +334,8 @@ export function SummaryForm({
             </Button>
             <span className="text-xs text-slate-500">入力に戻るには、紙面の右上のボタンか、Esc キーを使います。</span>
           </div>
+          {/* 拡大中は入力欄の説明文が隠れるので、ここにも保存のことを出す。 */}
+          <p className="text-xs text-slate-500">画像を足すと、今の内容がそのまま提出されます。</p>
           {imageError && <InlineNotice tone="danger">{imageError}</InlineNotice>}
           {error && <InlineNotice tone="danger">{error}</InlineNotice>}
           {done && !error && <InlineNotice tone="info">{done}</InlineNotice>}

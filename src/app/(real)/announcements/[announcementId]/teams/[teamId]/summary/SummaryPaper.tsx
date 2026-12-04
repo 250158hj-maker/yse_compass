@@ -43,6 +43,9 @@ function CollapseIcon() {
 
 type Drag = { index: number; mode: "move" | "resize"; startX: number; startY: number; origin: Placement };
 
+// 紙面を出せなかったとき（通信の断・サーバーの失敗・描画の部品の失敗）の案内。
+const DRAW_FAILED = "紙面を表示できませんでした。ページを読み込み直してください。";
+
 // SC-10 のプレビュー。サーバーで組んだ 1 ページの PDF（previewSummaryAction）を pdfjs でキャンバスに描き、その上に画像の枠を重ねる。
 // 枠は紙面の座標（pt）で持ち、画面の倍率（表示している幅 ÷ 紙面の幅）で px に換算する。枠を離したときだけ PDF を作り直す。
 // 作り直しの点滅を避けるため、見えていないキャンバスに描いてから、見えているキャンバスへ 1 回で貼る。
@@ -134,22 +137,26 @@ export function SummaryPaper({
   useEffect(() => {
     const id = ++seq.current;
     const timer = setTimeout(async () => {
-      const res = await previewSummaryAction(teamId, occasionId, { ...input, images: images.map(({ keep, x, y, width: w, height: h }) => ({ keep, x, y, width: w, height: h })) });
-      if (id !== seq.current) return;
-      if (!res.ok) {
-        if (res.code === "empty_summary") {
-          setBlank(true);
-          pdfRef.current = null;
-          setStatus("本文を書くと、ここに紙面が出ます。");
+      try {
+        const res = await previewSummaryAction(teamId, occasionId, { ...input, images: images.map(({ keep, x, y, width: w, height: h }) => ({ keep, x, y, width: w, height: h })) });
+        if (id !== seq.current) return;
+        if (!res.ok) {
+          if (res.code === "empty_summary") {
+            setBlank(true);
+            pdfRef.current = null;
+            setStatus("本文を書くと、ここに紙面が出ます。");
+            return;
+          }
+          setStatus(summaryErrorMessage(res.code));
           return;
         }
-        setStatus(summaryErrorMessage(res.code));
-        return;
+        setStatus(null);
+        pdfRef.current = res.data;
+        await draw(res.data, widthRef.current);
+        if (id === seq.current) setBlank(false);
+      } catch {
+        if (id === seq.current) setStatus(DRAW_FAILED);
       }
-      setStatus(null);
-      pdfRef.current = res.data;
-      await draw(res.data, widthRef.current);
-      if (id === seq.current) setBlank(false);
     }, 250);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -159,8 +166,19 @@ export function SummaryPaper({
   useEffect(() => {
     widthRef.current = width;
     if (!pdfRef.current) return;
-    void draw(pdfRef.current, width);
+    draw(pdfRef.current, width).catch(() => setStatus(DRAW_FAILED));
   }, [width]);
+
+  // 画面を離れたら、描画の別スレッド（worker）を壊し、あとから返るプレビューの結果は捨てる。
+  useEffect(
+    () => () => {
+      seq.current++;
+      drawSeq.current++;
+      workerRef.current?.destroy();
+      workerRef.current = null;
+    },
+    [],
+  );
 
   function begin(e: React.PointerEvent, index: number, mode: Drag["mode"]) {
     e.stopPropagation();

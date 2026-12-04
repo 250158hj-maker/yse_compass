@@ -55,6 +55,7 @@ export function SummaryPaper({
   onRemove,
   expanded,
   onToggleExpand,
+  locked,
 }: {
   teamId: number;
   occasionId: number;
@@ -64,6 +65,8 @@ export function SummaryPaper({
   onRemove: (index: number) => void;
   expanded: boolean;
   onToggleExpand: () => void;
+  // 保存や読み直しの間は、枠の操作を止める（読み直しで上書きされて、操作が消えるため）。
+  locked: boolean;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -74,7 +77,10 @@ export function SummaryPaper({
   const pdfRef = useRef<Uint8Array | null>(null);
   const pdfjsRef = useRef<typeof import("pdfjs-dist") | null>(null);
   const workerRef = useRef<InstanceType<typeof import("pdfjs-dist").PDFWorker> | null>(null);
+  // 番号は 2 つに分ける。seq は PDF の作り直し（サーバーへの依頼）、drawSeq はキャンバスへの描き込み。
+  // 1 つにまとめると、作り直しの途中で幅が変わったとき（拡大など）に、作り直しの結果まで捨てられて、紙面が古いままになる。
   const seq = useRef(0);
+  const drawSeq = useRef(0);
   const widthRef = useRef(width);
 
   const scale = width / PAGE_W;
@@ -92,7 +98,9 @@ export function SummaryPaper({
     return () => ro.disconnect();
   }, [expanded]);
 
-  async function draw(bytes: Uint8Array, viewW: number, id: number) {
+  async function draw(bytes: Uint8Array, viewW: number) {
+    // あとから始めた描き込みがあれば、こちらの結果は貼らない。
+    const drawId = ++drawSeq.current;
     if (!pdfjsRef.current) {
       const pdfjs = await import("pdfjs-dist");
       pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
@@ -107,7 +115,7 @@ export function SummaryPaper({
       off.width = Math.round(viewport.width);
       off.height = Math.round(viewport.height);
       await page.render({ canvas: off, viewport }).promise;
-      if (id !== seq.current || !canvasRef.current) return;
+      if (drawId !== drawSeq.current || !canvasRef.current) return;
       const canvas = canvasRef.current;
       if (canvas.width !== off.width || canvas.height !== off.height) {
         canvas.width = off.width;
@@ -140,7 +148,7 @@ export function SummaryPaper({
       }
       setStatus(null);
       pdfRef.current = res.data;
-      await draw(res.data, widthRef.current, id);
+      await draw(res.data, widthRef.current);
       if (id === seq.current) setBlank(false);
     }, 250);
     return () => clearTimeout(timer);
@@ -151,8 +159,7 @@ export function SummaryPaper({
   useEffect(() => {
     widthRef.current = width;
     if (!pdfRef.current) return;
-    const id = ++seq.current;
-    void draw(pdfRef.current, width, id);
+    void draw(pdfRef.current, width);
   }, [width]);
 
   function begin(e: React.PointerEvent, index: number, mode: Drag["mode"]) {
@@ -224,7 +231,7 @@ export function SummaryPaper({
                 onPointerDown={(e) => begin(e, i, "move")}
                 onPointerMove={move}
                 onPointerUp={end}
-                className="absolute box-border cursor-move touch-none border-2 border-dashed border-rose-500"
+                className={`absolute box-border cursor-move touch-none border-2 border-dashed border-rose-500 ${locked ? "pointer-events-none opacity-60" : ""}`}
                 style={{ left: im.x * scale, top: im.y * scale, width: im.width * scale, height: im.height * scale }}
               >
                 <button

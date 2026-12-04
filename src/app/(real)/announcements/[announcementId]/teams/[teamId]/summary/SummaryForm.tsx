@@ -99,13 +99,28 @@ export function SummaryForm({
   };
   const toKeep = (list: PlacedImage[]) => list.map(({ keep, x, y, width, height }) => ({ keep, x, y, width, height }));
 
+  // 画像の足し・保存・読み直しの間は、次の操作を止める。保存は画像の一覧をまるごと入れ替えるので、古い一覧で重ねて保存すると、足した画像が消える。
+  // 読み直しに失敗したとき（stale）は、手元の一覧が古いままなので、読み込み直すまで保存させない。
+  const [stale, setStale] = useState(false);
+  const locked = pending || imageBusy || stale;
+
   // 保存のあとは、保存された並び（display_order）に合わせて、画像の番号を読み直す。
   async function reloadImages() {
-    const list = await getSummaryImagesAction(teamId, occasionId);
-    if (list.ok) setImages(list.data.map((im) => ({ keep: im.displayOrder, x: im.x, y: im.y, width: im.width, height: im.height })));
+    try {
+      const list = await getSummaryImagesAction(teamId, occasionId);
+      if (list.ok) {
+        setImages(list.data.map((im) => ({ keep: im.displayOrder, x: im.x, y: im.y, width: im.width, height: im.height })));
+        return;
+      }
+    } catch {
+      // 下で知らせる。
+    }
+    setStale(true);
+    setImageError("画像の一覧を読み直せませんでした。画面を読み込み直してください。");
   }
 
   function chooseFile() {
+    if (locked) return;
     setImageError(null);
     if (images.length >= MAX_SUMMARY_IMAGES) {
       setImageError(`画像は ${MAX_SUMMARY_IMAGES} 枚までです。`);
@@ -154,8 +169,8 @@ export function SummaryForm({
         setImageError(res.code === "empty_summary" ? "画像は、本文を書いてから足せます。" : summaryErrorMessage(res.code));
         return;
       }
-      await reloadImages();
       setDone(doneText);
+      await reloadImages();
       router.refresh();
     } catch {
       // 通信やサーバーの側の失敗（混雑で大きな送信を断る場合を含む）。画像の形式の誤りは、関数が invalid_image で返す。
@@ -175,13 +190,16 @@ export function SummaryForm({
       className={expanded ? "hidden" : "mt-6 flex flex-col"}
       onSubmit={(e) => {
         e.preventDefault();
+        // ボタンは押せないようにしているが、Enter キーでの送信もここで止める。
+        if (locked) return;
         setDone(null);
         const doneText = submitted ? "概要を更新しました。" : "概要を提出しました。";
         run(
           () => saveSummaryAction(teamId, occasionId, { ...baseInput, images: toKeep(images) }),
           () => {
             setDone(doneText);
-            void reloadImages();
+            setImageBusy(true);
+            void reloadImages().finally(() => setImageBusy(false));
           },
         );
       }}
@@ -267,7 +285,7 @@ export function SummaryForm({
           画像を足すと、その場で概要が保存され、提出済みとして数えられます。足した画像は、紙面の上で動かせます。位置の変更と削除は、「{submitted ? "概要を更新する" : "概要を提出する"}」で保存されます。
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-3">
-          <Button type="button" variant="secondary" onClick={chooseFile} disabled={imageBusy}>
+          <Button type="button" variant="secondary" onClick={chooseFile} disabled={locked}>
             {imageBusy ? "保存しています…" : "画像を足す"}
           </Button>
           <span className="text-xs text-slate-500">
@@ -291,7 +309,7 @@ export function SummaryForm({
           <InlineNotice tone="info">{done}</InlineNotice>
         </div>
       )}
-      <Button type="submit" variant="primary" className="self-start" disabled={pending}>
+      <Button type="submit" variant="primary" className="self-start" disabled={locked}>
         {submitted ? "概要を更新する" : "概要を提出する"}
       </Button>
     </form>
@@ -299,13 +317,13 @@ export function SummaryForm({
       {expanded && (
         <div className="mt-6 flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" variant="secondary" onClick={chooseFile} disabled={imageBusy}>
+            <Button type="button" variant="secondary" onClick={chooseFile} disabled={locked}>
               {imageBusy ? "保存しています…" : "画像を足す"}
             </Button>
             <span className="text-xs text-slate-500">
               {images.length} / {MAX_SUMMARY_IMAGES} 枚
             </span>
-            <Button type="button" variant="primary" disabled={pending} onClick={() => formRef.current?.requestSubmit()}>
+            <Button type="button" variant="primary" disabled={locked} onClick={() => formRef.current?.requestSubmit()}>
               {submitted ? "概要を更新する" : "概要を提出する"}
             </Button>
             <span className="text-xs text-slate-500">入力に戻るには、紙面の右上のボタンか、Esc キーを使います。</span>
@@ -327,6 +345,7 @@ export function SummaryForm({
         }}
         expanded={expanded}
         onToggleExpand={() => setExpanded((v) => !v)}
+        locked={locked}
       />
     </div>
     </div>

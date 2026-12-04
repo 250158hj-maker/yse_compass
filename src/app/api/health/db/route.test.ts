@@ -74,3 +74,31 @@ it("DB が応答しないときは、数秒で失敗の応答を返す", async (
     silent.close();
   }
 }, 10_000);
+
+it("接続はできても問い合わせに応答が無いときは、数秒で失敗の応答を返す", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  // 接続の手続きだけ返し、問い合わせには何も返さないサーバー。
+  const sockets: Socket[] = [];
+  const stalled = createServer((socket) => {
+    sockets.push(socket);
+    socket.once("data", () => {
+      const authenticationOk = Buffer.from([0x52, 0, 0, 0, 8, 0, 0, 0, 0]);
+      const readyForQuery = Buffer.from([0x5a, 0, 0, 0, 5, 0x49]);
+      socket.write(Buffer.concat([authenticationOk, readyForQuery]));
+    });
+  });
+  await new Promise<void>((resolve) => stalled.listen(0, "127.0.0.1", resolve));
+  process.env.DATABASE_URL = `postgresql://dummy:dummy@127.0.0.1:${(stalled.address() as AddressInfo).port}/nodb`;
+  try {
+    const { GET } = await import("./route");
+
+    const response = await GET();
+
+    expect(response.status).toBe(500);
+    // 接続の待ち時間の上限ではなく、問い合わせの上限で打ち切られたことを確かめる。
+    expect(log).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ message: "Query read timeout" }));
+  } finally {
+    sockets.forEach((socket) => socket.destroy());
+    stalled.close();
+  }
+}, 10_000);

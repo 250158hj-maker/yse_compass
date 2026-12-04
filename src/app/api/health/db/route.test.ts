@@ -1,3 +1,4 @@
+import { createServer, type AddressInfo, type Socket } from "node:net";
 import { Pool } from "pg";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -39,12 +40,37 @@ it("呼ぶたびに接続プールを作って閉じることをしない", asyn
   expect(end).not.toHaveBeenCalled();
 });
 
-it("使っていない接続が切れても（DB の再起動など）、プロセスを落とさない", async () => {
-  vi.spyOn(console, "error").mockImplementation(() => {});
+it("使っていない接続が切れても（DB の再起動など）、プロセスを落とさず、文面と符号だけをログに残す", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
   const query = vi.spyOn(Pool.prototype, "query").mockImplementation(async () => ({ rows: [] }));
   const { GET } = await import("./route");
   await GET();
   const pool = query.mock.contexts[0] as Pool;
+  // 実物の error は、接続の内部の状態（接続先・ユーザー名など）を持ったオブジェクトになる。
+  const error = Object.assign(new Error("terminating connection"), { code: "57P01", client: { host: "db.internal", user: "someone" } });
 
-  expect(() => pool.emit("error", new Error("terminating connection"))).not.toThrow();
+  expect(() => pool.emit("error", error)).not.toThrow();
+
+  expect(log).toHaveBeenCalledTimes(1);
+  expect(log.mock.calls[0].slice(1)).toStrictEqual(["terminating connection", "57P01"]);
 });
+
+it("DB が応答しないときは、数秒で失敗の応答を返す", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  // 接続は受けるが、何も返さないサーバー（固まった DB の代わり）。
+  const sockets: Socket[] = [];
+  const silent = createServer((socket) => sockets.push(socket));
+  await new Promise<void>((resolve) => silent.listen(0, "127.0.0.1", resolve));
+  process.env.DATABASE_URL = `postgresql://dummy:dummy@127.0.0.1:${(silent.address() as AddressInfo).port}/nodb`;
+  try {
+    const { GET } = await import("./route");
+
+    const response = await GET();
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ status: "error" });
+  } finally {
+    sockets.forEach((socket) => socket.destroy());
+    silent.close();
+  }
+}, 10_000);

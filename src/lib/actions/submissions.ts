@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { getSubmissionMatrix } from "@/lib/data/submission-matrix";
 import { getPresentationDetail } from "@/lib/data/presentation-detail";
 import { listOccasionPresentations } from "@/lib/data/presentation-list";
-import { getOwnSummary, getSummaryImages, saveSummary, type SummaryInput } from "@/lib/data/summaries";
+import { getOwnSummary, getSummaryImages, previewSummary, saveSummary, type SummaryInput } from "@/lib/data/summaries";
 import { SubmissionError, listTeamSubmissions, submitMaterial, type SubmissionErrorCode } from "@/lib/data/submissions";
 import type { Actor } from "@/lib/data/years";
 
@@ -56,6 +56,11 @@ export type SummaryActionInput = SummaryInput;
 // 概要の中身（欄・自由な欄・画像）の形と値は、データ層が確かめる。ここでは、入力がオブジェクトであることだけを確かめる。
 export async function saveSummaryAction(teamId: number, occasionId: number, input: SummaryActionInput) {
   return run(isId(teamId) && isId(occasionId) && typeof input === "object" && input !== null, (actor) => saveSummary(prisma, actor, teamId, occasionId, input));
+}
+
+// SC-10 のプレビュー（そのチームの 1 ページの PDF）。保存前の本文と、保存済みの画像（keep）の位置と大きさを受ける。Buffer ではなく Uint8Array で返す。
+export async function previewSummaryAction(teamId: number, occasionId: number, input: SummaryActionInput) {
+  return run(isId(teamId) && isId(occasionId) && typeof input === "object" && input !== null, async (actor) => new Uint8Array(await previewSummary(prisma, actor, teamId, occasionId, input)));
 }
 
 export async function getOwnSummaryAction(teamId: number, occasionId: number) {

@@ -3,7 +3,7 @@ import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { auth } from "@/auth";
 import { PrismaClient } from "@/generated/prisma/client";
-import { getOwnSummaryAction, getPresentationDetailAction, getSummaryImagesAction, getSubmissionMatrixAction, listOccasionPresentationsAction, listTeamSubmissionsAction, saveSummaryAction, submitMaterialAction } from "@/lib/actions/submissions";
+import { getOwnSummaryAction, getPresentationDetailAction, getSummaryImagesAction, getSubmissionMatrixAction, listOccasionPresentationsAction, listTeamSubmissionsAction, previewSummaryAction, saveSummaryAction, submitMaterialAction } from "@/lib/actions/submissions";
 import { createTeam } from "@/lib/data/teams";
 import { setupFiscalYear } from "@/lib/data/years";
 import { describeDb } from "@/test/describe-db";
@@ -228,6 +228,22 @@ describeDb("概要の画像の Server Action", () => {
       expect(await saveSummaryAction(s.teamId, s.occasionId, { introduction: "b" })).toMatchObject({ ok: true, data: { introduction: "b" } });
       const got = await getSummaryImagesAction(s.teamId, s.occasionId);
       expect(got).toMatchObject({ ok: true, data: [{ displayOrder: 1 }, { displayOrder: 2 }] });
+    });
+  });
+
+  it("プレビューは、未サインインで unauthenticated、自チームの生徒には 1 ページの PDF を Uint8Array で返す", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9869);
+      signInAs(null);
+      expect(await previewSummaryAction(s.teamId, s.occasionId, { introduction: "a" })).toEqual({ ok: false, code: "unauthenticated" });
+      signInAs({ id: s.studentId, role: "student" });
+      expect(await previewSummaryAction("1" as never, s.occasionId, { introduction: "a" })).toEqual({ ok: false, code: "invalid_input" });
+      const got = await previewSummaryAction(s.teamId, s.occasionId, { introduction: "a" });
+      expect(got.ok).toBe(true);
+      if (got.ok) {
+        expect(Buffer.isBuffer(got.data)).toBe(false);
+        expect(Buffer.from(got.data).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+      }
     });
   });
 

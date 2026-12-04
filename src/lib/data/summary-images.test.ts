@@ -1,8 +1,10 @@
 import { PrismaPg } from "@prisma/adapter-pg";
+import { getDocument, OPS, Util } from "pdfjs-dist/legacy/build/pdf.mjs";
 import sharp from "sharp";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
-import { getSummaryImages, saveSummary, type SummaryInput } from "@/lib/data/summaries";
+import { getSummaryImages, previewSummary, saveSummary, type SummaryInput } from "@/lib/data/summaries";
+import { readPdfText } from "@/test/pdf-text";
 import { setOccasionPublished } from "@/lib/data/slots";
 import { createTeam } from "@/lib/data/teams";
 import { setupFiscalYear, setYearArchived, type Actor } from "@/lib/data/years";
@@ -284,6 +286,96 @@ describeDb("getSummaryImages（画像の取得：概要の本文と同じ線引�
       await expectError(getSummaryImages(db, teacher, 2_000_000_000, s.occasionId), "occasion_not_found");
       await expectError(getSummaryImages(db, { userId: "1", role: "other" as never }, s.a.teamId, s.occasionId), "forbidden");
       await expectError(getSummaryImages(db, teacher, 0, s.occasionId), "invalid_input");
+    });
+  });
+});
+
+// PDF の 1 ページ目に置かれた画像を、描いた順に読む（元の画素の大きさと、紙面に置くときの変換行列）。
+async function paintedImages(pdf: Uint8Array) {
+  const task = getDocument({ data: new Uint8Array(pdf) });
+  try {
+    const { fnArray, argsArray } = await (await (await task.promise).getPage(1)).getOperatorList();
+    const stack: number[][] = [];
+    let matrix = [1, 0, 0, 1, 0, 0];
+    const images: { pixels: number[]; matrix: number[] }[] = [];
+    fnArray.forEach((fn, i) => {
+      if (fn === OPS.save) stack.push(matrix);
+      else if (fn === OPS.restore) matrix = stack.pop()!;
+      else if (fn === OPS.transform) matrix = Util.transform(matrix, argsArray[i]);
+      else if (fn === OPS.paintImageXObject) images.push({ pixels: [argsArray[i][1], argsArray[i][2]], matrix });
+    });
+    return images;
+  } finally {
+    await task.destroy();
+  }
+}
+
+describeDb("previewSummary（SC-10 のプレビュー：保存前の入力から 1 ページの PDF）", () => {
+  it("保存前の本文と、保存済みの画像の新しい位置で組む。1 ページで、DB は変えない", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9881);
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED)), img(await jpeg(BLUE))] }, T0);
+      const pdf = await previewSummary(db, s.a.actor, s.a.teamId, s.occasionId, { introduction: "まだ保存していない文", images: [{ keep: 2, x: 300, y: 500, width: 120, height: 80 }] });
+      const pages = await readPdfText(pdf);
+      expect(pages).toHaveLength(1);
+      expect(pages[0].items.map((it) => it.str).join("")).toContain("まだ保存していない文");
+      expect(pdf.toString("latin1").match(/\/Subtype\s*\/Image/g)).toHaveLength(1);
+      const saved = await db.summary.findFirstOrThrow({ where: { teamId: s.a.teamId } });
+      expect([saved.introduction, saved.lastSubmittedAt]).toEqual(["はじめに", T0]);
+      expect(await getSummaryImages(db, s.a.actor, s.a.teamId, s.occasionId)).toHaveLength(2);
+    });
+  });
+
+  it("images を省くと、保存済みの画像を、保存してある位置と大きさのまま並びの順に置く（空の配列は 0 枚）", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9883);
+      const second = { x: 300, y: 500, width: 100, height: 100 };
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED, 300, 200)), img(await jpeg(BLUE, 200, 200), second)] }, T0);
+      const preview = async (input: SummaryInput) => paintedImages(await previewSummary(db, s.a.actor, s.a.teamId, s.occasionId, input));
+      const omitted = await preview(TEXT);
+      expect(omitted.map((image) => image.pixels)).toEqual([[300, 200], [200, 200]]);
+      expect(omitted).toEqual(await preview({ ...TEXT, images: [{ keep: 1, ...AT }, { keep: 2, ...second }] }));
+      expect(await preview({ ...TEXT, images: [] })).toEqual([]);
+    });
+  });
+
+  it("新しい画像（data）・指す先の無い keep は invalid_image、全欄が空は empty_summary、他チームの生徒と先生は forbidden", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9882);
+      await expectError(previewSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED))] }), "invalid_image");
+      await expectError(previewSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [{ keep: 1, ...AT }] }), "invalid_image");
+      await expectError(previewSummary(db, s.a.actor, s.a.teamId, s.occasionId, {}), "empty_summary");
+      await expectError(previewSummary(db, s.b.actor, s.a.teamId, s.occasionId, TEXT), "forbidden");
+      await expectError(previewSummary(db, teacher, s.a.teamId, s.occasionId, TEXT), "forbidden");
+      // 概要が無くても、本文だけなら組める。
+      expect((await readPdfText(await previewSummary(db, s.a.actor, s.a.teamId, s.occasionId, TEXT))).length).toBe(1);
+    });
+  });
+});
+
+describeDb("saveSummary の戻り値の画像（画面が、保存のあとに本体を取り直さないで済むように）", () => {
+  it("保存した画像の並びの番号・位置・大きさを、本体を付けずに返す", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9871);
+      const second = { x: 10, y: 20, width: 30, height: 40 };
+      const saved = await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED)), img(await jpeg(BLUE), second)] }, T0);
+      expect(saved.images).toStrictEqual([
+        { displayOrder: 1, ...AT },
+        { displayOrder: 2, ...second },
+      ]);
+
+      // 1 枚目を消すと、残った画像の番号は詰まる。
+      const removed = await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [{ keep: 2, ...second }] }, T1);
+      expect(removed.images).toStrictEqual([{ displayOrder: 1, ...second }]);
+    });
+  });
+
+  it("images を指定しない保存でも、保存されている画像を返す。画像が無ければ空の配列", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9872);
+      expect((await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, TEXT, T0)).images).toStrictEqual([]);
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED))] }, T0);
+      expect((await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, introduction: "直した" }, T1)).images).toStrictEqual([{ displayOrder: 1, ...AT }]);
     });
   });
 });

@@ -2,6 +2,7 @@ import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { isId } from "@/lib/ids";
 import { SUMMARY_SLOT_TYPE } from "@/lib/data/slots";
 import { normalizeSummaryImage } from "@/lib/data/summary-image";
+import { renderSummaryPreview } from "@/lib/pdf/summary-booklet";
 import { isLate, isMemberOf, SubmissionError } from "@/lib/data/submissions";
 import type { Actor } from "@/lib/data/years";
 import { MAX_SUMMARY_IMAGES } from "@/lib/summary-image-rules";
@@ -194,7 +195,9 @@ export async function saveSummary(db: Db, actor: Actor, teamId: number, occasion
       await tx.summaryImage.deleteMany({ where: { summaryId } });
       if (rows.length > 0) await tx.summaryImage.createMany({ data: rows.map((row) => ({ summaryId, ...row })) });
     }
-    return saved;
+    // 保存のあとの画像の並びの番号・位置・大きさも返す。画面が次の保存で keep に指す番号を、画像の本体を取り直さずに知れるように。
+    const placed = await tx.summaryImage.findMany({ where: { summaryId }, orderBy: { displayOrder: "asc" }, select: { displayOrder: true, x: true, y: true, width: true, height: true } });
+    return { ...saved, images: placed };
   };
   try {
     const row = db.$transaction ? await db.$transaction((tx) => write(tx as unknown as Db)) : await write(db);
@@ -235,5 +238,52 @@ export async function getSummaryImages(db: Db, actor: Actor, teamId: number, occ
     where: { summary: { teamId, eventOccasionId: occasionId } },
     orderBy: { displayOrder: "asc" },
     select: { displayOrder: true, imageData: true, x: true, y: true, width: true, height: true },
+  });
+}
+
+// SC-10 のプレビュー（decisions.md 2026-11-30 の概要ページの形の行 ③）：保存する前の入力から、概要集と同じ部品で組んだ、そのチームの 1 ページの PDF を返す。
+// 本文は保存と同じ規則で確かめる（全欄が空は empty_summary）。画像は保存済みのもの（keep）だけを受け、新しい画像（data）は受けない（invalid_image）：
+// プレビューのたびに画像を送り直して取り込み直さないため。新しい画像は、先に保存してから位置を決める（06 の主担当の仮置き。H-80 ⑤ の範囲）。
+// images を省けば、保存と同じく画像を変えない：保存済みの画像を、保存してある位置と大きさのまま、並びの順に置く。空の配列は画像 0 枚。
+// 自チームの生徒だけ。アーカイブ済みの年度でも組める（getOwnSummary と同じく、自チームの概要は読める）。DB には何も書かない。
+export async function previewSummary(db: Db, actor: Actor, teamId: number, occasionId: number, input: SummaryInput): Promise<Buffer> {
+  if (actor.role !== "student") throw new SubmissionError("forbidden");
+  if (!isId(teamId) || !isId(occasionId)) throw new SubmissionError("invalid_input");
+  const data = parseInput(input);
+  const images = parseImages((input as Record<string, unknown>).images);
+  if (images?.some((image) => "data" in image)) throw new SubmissionError("invalid_image");
+  if (!(await isMemberOf(db, actor, teamId))) throw new SubmissionError("forbidden");
+  await loadTeamAndOccasion(db, teamId, occasionId);
+
+  const team = await db.team.findUniqueOrThrow({
+    where: { id: teamId },
+    select: {
+      name: true,
+      class: { select: { name: true } },
+      work: { select: { title: true } },
+      // 概要集と同じ（登録の順・結びついた利用者のフルネーム。summary-booklet.ts）。
+      members: { orderBy: { id: "asc" }, select: { name: true, user: { select: { name: true } } } },
+    },
+  });
+  const current =
+    images?.length === 0
+      ? []
+      : await db.summaryImage.findMany({
+          where: { summary: { teamId, eventOccasionId: occasionId } },
+          orderBy: { displayOrder: "asc" },
+          select: { displayOrder: true, imageData: true, x: true, y: true, width: true, height: true },
+        });
+  const placed = (images ?? current.map(({ displayOrder, x, y, width, height }) => ({ keep: displayOrder, x, y, width, height }))).map((image) => {
+    const row = "keep" in image ? current.find((r) => r.displayOrder === image.keep) : undefined;
+    if (!row) throw new SubmissionError("invalid_image");
+    return { data: row.imageData, x: image.x, y: image.y, width: image.width, height: image.height };
+  });
+  return renderSummaryPreview({
+    className: team.class.name,
+    teamName: team.name,
+    memberNames: team.members.map((m) => m.user?.name ?? m.name),
+    workTitle: team.work?.title ?? null,
+    ...data,
+    images: placed,
   });
 }

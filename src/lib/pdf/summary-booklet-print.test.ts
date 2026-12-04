@@ -50,7 +50,7 @@ it("全ページの下の余白の中央に、通しの番号が数字だけで�
   ]);
   const pages = await readPdfText(pdf);
   expect(pages).toHaveLength(pageCount);
-  expect(pageCount).toBeGreaterThan(4); // 目次 1 ＋ A 1 ＋ B 2 以上 ＋ C 1
+  expect(pageCount).toBe(4); // 目次 1 ＋ A・B・C 1 ずつ（B のあふれた分は切る）
   for (const [i, page] of pages.entries()) {
     const bottom = page.items.filter((it) => it.y < 48);
     expect(bottom.map((it) => it.str)).toEqual([String(i + 1)]);

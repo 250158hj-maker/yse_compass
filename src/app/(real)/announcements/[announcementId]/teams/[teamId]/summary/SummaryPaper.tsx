@@ -68,7 +68,7 @@ export function SummaryPaper({
   onRemove: (index: number) => void;
   expanded: boolean;
   onToggleExpand: () => void;
-  // 保存や読み直しの間は、枠の操作を止める（読み直しで上書きされて、操作が消えるため）。
+  // 保存の間は、枠の操作を止める（保存の結果で一覧を置き換えるので、その間の操作は消える）。
   locked: boolean;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);

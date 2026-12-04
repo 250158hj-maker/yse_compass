@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { FormField, fieldClassName } from "@/components/ui/FormField";
 import { InlineNotice } from "@/components/ui/InlineNotice";
-import { getSummaryImagesAction, saveSummaryAction } from "@/lib/actions/submissions";
+import { saveSummaryAction } from "@/lib/actions/submissions";
 import { ACCEPTED_IMAGE_FORMATS, MAX_IMAGE_INPUT_BYTES, MAX_SUMMARY_IMAGES } from "@/lib/summary-image-rules";
 import { summaryErrorMessage } from "@/lib/summary-messages";
 import {
@@ -103,24 +103,12 @@ export function SummaryForm({
   };
   const toKeep = (list: PlacedImage[]) => list.map(({ keep, x, y, width, height }) => ({ keep, x, y, width, height }));
 
-  // 画像の足し・保存・読み直しの間は、次の操作を止める。保存は画像の一覧をまるごと入れ替えるので、古い一覧で重ねて保存すると、足した画像が消える。
-  // 読み直しに失敗したとき（stale）は、手元の一覧が古いままなので、読み込み直すまで保存させない。
-  const [stale, setStale] = useState(false);
-  const locked = pending || imageBusy || stale;
+  // 画像の足し・保存の間は、次の操作を止める。保存は画像の一覧をまるごと入れ替えるので、古い一覧で重ねて保存すると、足した画像が消える。
+  const locked = pending || imageBusy;
 
-  // 保存のあとは、保存された並び（display_order）に合わせて、画像の番号を読み直す。
-  async function reloadImages() {
-    try {
-      const list = await getSummaryImagesAction(teamId, occasionId);
-      if (list.ok) {
-        setImages(list.data.map((im) => ({ keep: im.displayOrder, x: im.x, y: im.y, width: im.width, height: im.height })));
-        return;
-      }
-    } catch {
-      // 下で知らせる。
-    }
-    setStale(true);
-    setImageError("画像の一覧を読み直せませんでした。画面を読み込み直してください。");
+  // 保存の結果の画像（並びの番号・位置・大きさ）で、手元の一覧を置き換える。番号は、次の保存で keep に指す値になる。
+  function applySaved(saved: { displayOrder: number; x: number; y: number; width: number; height: number }[]) {
+    setImages(saved.map(({ displayOrder, x, y, width, height }) => ({ keep: displayOrder, x, y, width, height })));
   }
 
   function chooseFile() {
@@ -173,8 +161,8 @@ export function SummaryForm({
         setImageError(res.code === "empty_summary" ? "画像は、本文を書いてから足せます。" : summaryErrorMessage(res.code));
         return;
       }
+      applySaved(res.data.images);
       setDone(doneText);
-      await reloadImages();
       router.refresh();
     } catch {
       // 通信やサーバーの側の失敗（混雑で大きな送信を断る場合を含む）。画像の形式の誤りは、関数が invalid_image で返す。
@@ -200,10 +188,9 @@ export function SummaryForm({
         const doneText = submitted ? "概要を更新しました。" : "概要を提出しました。";
         run(
           () => saveSummaryAction(teamId, occasionId, { ...baseInput, images: toKeep(images) }),
-          () => {
+          (saved) => {
+            applySaved(saved.images);
             setDone(doneText);
-            setImageBusy(true);
-            void reloadImages().finally(() => setImageBusy(false));
           },
         );
       }}

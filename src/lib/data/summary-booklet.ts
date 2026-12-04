@@ -2,7 +2,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { isId } from "@/lib/ids";
 import { renderSummaryBooklet, type BookletTeam } from "@/lib/pdf/summary-booklet";
 import type { Actor } from "@/lib/data/years";
-import { toExtraSections } from "@/lib/data/summaries";
+import { bookletTeamSelect, toBookletTeam, toExtraSections } from "@/lib/data/summaries";
 
 // 対応: docs/requirements.md §3-3（概要集の生成）・design/04-screen.md SC-11（概要集生成。先生だけ）・decisions.md 2026-10-22（H-7・H-8）・2026-10-26（H-51 (a)）。
 // 入れるチーム・スキップするチームは、発表会の発表（presentations）に載るチームを、概要の提出の有無で分ける。提出済みかどうかは、概要の行の有無で見る（summaries.ts と同じ）。
@@ -57,11 +57,7 @@ async function load(db: Db, actor: Actor, occasionId: number, withContent: boole
       team: {
         select: {
           id: true,
-          name: true,
-          class: { select: { name: true } },
-          work: { select: { title: true } },
-          // 登録の順（team_members.id の順。H-69 ②(a)）。表示名は、結びついた利用者がいればそのフルネーム、いなければメンバー行の名前（06 6-6）。
-          members: { orderBy: { id: "asc" }, select: { name: true, user: { select: { name: true } } } },
+          ...bookletTeamSelect,
           summaries: {
             where: { eventOccasionId: occasionId },
             select: {
@@ -91,18 +87,15 @@ async function load(db: Db, actor: Actor, occasionId: number, withContent: boole
     }
     included.push(item);
     if (!withContent) continue;
-    teams.set(team.id, {
-      className: team.class.name,
-      teamName: team.name,
-      memberNames: team.members.map((m) => m.user?.name ?? m.name),
-      workTitle: item.workTitle,
-      introduction: summary.introduction,
-      workOverview: summary.workOverview,
-      techStack: summary.techStack,
-      closing: summary.closing,
-      extraSections: toExtraSections(summary.extraSections),
-      images: summary.images.map(({ imageData, ...placement }) => ({ data: imageData, ...placement })),
-    });
+    const { introduction, workOverview, techStack, closing, extraSections, images } = summary;
+    teams.set(
+      team.id,
+      toBookletTeam(
+        team,
+        { introduction, workOverview, techStack, closing, extraSections: toExtraSections(extraSections) },
+        images.map(({ imageData, ...placement }) => ({ data: imageData, ...placement })),
+      ),
+    );
   }
   // 名前は H-50 の先行方針（<年度>_<発表会名>_概要集.pdf・生成の日時を入れない）。発表会名は、本実装の画面と同じく種別から作る（名称の列は無い：H-63）。
   const fileName = `${occasion.fiscalYear.year}_${occasion.kind}発表会_概要集.pdf`;

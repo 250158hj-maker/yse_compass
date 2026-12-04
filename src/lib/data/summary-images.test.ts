@@ -354,6 +354,30 @@ describeDb("previewSummary（SC-10 のプレビュー：保存前の入力から
   });
 });
 
+describeDb("previewSummary の線引き", () => {
+  it("チームと年度の合わない発表会は occasion_not_found。公開した発表会でも、他チームの生徒は forbidden", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9884);
+      const other = await setup(db, 9885);
+      await expectError(previewSummary(db, s.a.actor, s.a.teamId, other.occasionId, TEXT), "occasion_not_found");
+      await setOccasionPublished(db, teacher, s.occasionId, true);
+      await expectError(previewSummary(db, s.b.actor, s.a.teamId, s.occasionId, TEXT), "forbidden");
+    });
+  });
+
+  it("アーカイブ済みの年度でも、自チームの生徒は組める。他のチームの画像は混ざらない", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9886);
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED, 300, 200))] }, T0);
+      await saveSummary(db, s.b.actor, s.b.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(BLUE, 200, 200)), img(await jpeg(GREEN, 120, 80))] }, T0);
+      await setYearArchived(db, teacher, s.fiscalYearId, true);
+      const painted = await paintedImages(await previewSummary(db, s.a.actor, s.a.teamId, s.occasionId, TEXT));
+      expect(painted.map((image) => image.pixels)).toEqual([[300, 200]]);
+      await expectError(previewSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [{ keep: 2, ...AT }] }), "invalid_image");
+    });
+  });
+});
+
 describeDb("プレビューと概要集は、同じ入力から同じ紙面になる（requirements.md §3-3 の受け入れ基準）", () => {
   it("ヘッダ（作品名・クラス・チーム名・メンバー名）と本文の文字と位置が、ページ番号を除いて一致する", async () => {
     await inTransaction(async (db) => {

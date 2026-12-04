@@ -109,9 +109,11 @@ describeDb("概要集の生成（SC-11・decisions.md 2026-10-22・2026-10-26）
 
       const [planRead, bookletRead] = reads.map((r) => r.select.team.select.summaries.select);
       expect(planRead.id).toBe(true);
-      expect(planRead.introduction).toBe(false);
+      for (const column of ["introduction", "workOverview", "techStack", "closing", "extraSections"]) {
+        expect(planRead[column]).toBe(false);
+        expect(bookletRead[column]).toBe(true);
+      }
       expect(planRead.images).toBe(false);
-      expect(bookletRead.introduction).toBe(true);
       expect(bookletRead.images).toBeTruthy();
       expect(plan.included).toEqual(booklet.included);
       expect(plan.skipped).toEqual(booklet.skipped);

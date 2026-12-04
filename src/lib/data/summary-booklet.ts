@@ -44,6 +44,7 @@ function byBookletOrder(a: BookletPlanItem, b: BookletPlanItem) {
 
 // withContent が false のとき（一覧だけが要るとき）は、概要の行は有るかどうか（id）だけを読み、本文と画像の本体は読まない（メンバー名は短いので、どちらのときも読む）。
 // 入る／スキップの判定と並びは、どちらのときもこの関数の同じ式で決める（一覧と PDF で束ねる順がずれないように）。
+// 本文の列と images は、型の上では読んだことになるので、withContent が真の経路（下の continue より後）でだけ使う。
 async function load(db: Db, actor: Actor, occasionId: number, withContent: boolean): Promise<Loaded> {
   if (actor.role !== "teacher") throw new BookletError("forbidden");
   if (!isId(occasionId)) throw new BookletError("invalid_input");

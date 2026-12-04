@@ -131,9 +131,16 @@ export function SummaryForm({
     setImageError(null);
     setDone(null);
     try {
-      const bitmap = await createImageBitmap(file);
-      const ratio = bitmap.height / bitmap.width;
-      bitmap.close();
+      // 画像として開けないファイルと、保存の失敗とは、原因が違うので案内を分ける。
+      let ratio: number;
+      try {
+        const bitmap = await createImageBitmap(file);
+        ratio = bitmap.height / bitmap.width;
+        bitmap.close();
+      } catch {
+        setImageError("画像を読み込めませんでした。JPEG か PNG を選んでください。");
+        return;
+      }
       const width = PAGE_W / 2;
       const height = width * ratio;
       const data = new Uint8Array(await file.arrayBuffer());
@@ -151,7 +158,8 @@ export function SummaryForm({
       setDone(doneText);
       router.refresh();
     } catch {
-      setImageError("画像を読み込めませんでした。JPEG か PNG を選んでください。");
+      // 通信やサーバーの側の失敗（混雑で大きな送信を断る場合を含む）。画像の形式の誤りは、関数が invalid_image で返す。
+      setImageError("画像を保存できませんでした。時間をおいて、もう一度試してください。");
     } finally {
       setImageBusy(false);
     }

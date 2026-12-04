@@ -1,0 +1,283 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { previewSummaryAction, type SummaryActionInput } from "@/lib/actions/submissions";
+import { summaryErrorMessage } from "@/lib/summary-messages";
+
+// 紙面（A4）の寸法は pt。決定行（2026-11-30 の概要ページの形）のとおり、紙面の左上が原点。
+export const PAGE_W = 595.28;
+export const PAGE_H = 841.89;
+const MAX_VIEW_W = 560;
+// 拡大したときは、入力欄を隠して、ページの幅いっぱい（A4 の実寸 794px を少し超える）まで広げる。本文の 10pt が約 15px になる。
+const EXPANDED_W = 900;
+
+export type Placement = { x: number; y: number; width: number; height: number };
+// keep は、保存済みの画像の並びの番号（display_order）。
+export type PlacedImage = Placement & { keep: number };
+
+// 拡大・縮小のアイコン。四隅の矢印で表す（拡大は、矢印が四隅へ向かう。縮小は、中央へ向かう）。
+// 矢印の頭を、角のかぎ形で描く。線は太めの黒（currentColor）。
+const iconProps = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "butt", strokeLinejoin: "miter", "aria-hidden": true } as const;
+
+function ExpandIcon() {
+  return (
+    <svg {...iconProps}>
+      <path d="M3 9V3H9M3 3L10 10" />
+      <path d="M15 3H21V9M21 3L14 10" />
+      <path d="M3 15V21H9M3 21L10 14" />
+      <path d="M21 15V21H15M21 21L14 14" />
+    </svg>
+  );
+}
+
+function CollapseIcon() {
+  return (
+    <svg {...iconProps}>
+      <path d="M9 4V9H4M3 3L9 9" />
+      <path d="M15 4V9H20M21 3L15 9" />
+      <path d="M9 20V15H4M3 21L9 15" />
+      <path d="M15 20V15H20M21 21L15 15" />
+    </svg>
+  );
+}
+
+type Drag = { index: number; mode: "move" | "resize"; startX: number; startY: number; origin: Placement };
+
+// 紙面を出せなかったとき（通信の断・サーバーの失敗・描画の部品の失敗）の案内。
+const DRAW_FAILED = "紙面を表示できませんでした。ページを読み込み直してください。";
+
+// SC-10 のプレビュー。サーバーで組んだ 1 ページの PDF（previewSummaryAction）を pdfjs でキャンバスに描き、その上に画像の枠を重ねる。
+// 枠は紙面の座標（pt）で持ち、画面の倍率（表示している幅 ÷ 紙面の幅）で px に換算する。枠を離したときだけ PDF を作り直す。
+// 作り直しの点滅を避けるため、見えていないキャンバスに描いてから、見えているキャンバスへ 1 回で貼る。
+export function SummaryPaper({
+  teamId,
+  occasionId,
+  input,
+  images,
+  onChange,
+  onRemove,
+  expanded,
+  onToggleExpand,
+  locked,
+}: {
+  teamId: number;
+  occasionId: number;
+  input: SummaryActionInput;
+  images: PlacedImage[];
+  onChange: (next: PlacedImage[]) => void;
+  onRemove: (index: number) => void;
+  expanded: boolean;
+  onToggleExpand: () => void;
+  // 保存の間は、枠の操作を止める（保存の結果で一覧を置き換えるので、その間の操作は消える）。
+  locked: boolean;
+}) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [width, setWidth] = useState(MAX_VIEW_W);
+  const [status, setStatus] = useState<string | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const [live, setLive] = useState<PlacedImage[] | null>(null);
+  const pdfRef = useRef<Uint8Array | null>(null);
+  const pdfjsRef = useRef<typeof import("pdfjs-dist") | null>(null);
+  const workerRef = useRef<InstanceType<typeof import("pdfjs-dist").PDFWorker> | null>(null);
+  // 番号は 2 つに分ける。seq は PDF の作り直し（サーバーへの依頼）、drawSeq はキャンバスへの描き込み。
+  // 1 つにまとめると、作り直しの途中で幅が変わったとき（拡大など）に、作り直しの結果まで捨てられて、紙面が古いままになる。
+  const seq = useRef(0);
+  const drawSeq = useRef(0);
+  const widthRef = useRef(width);
+
+  const scale = width / PAGE_W;
+  const shown = live ?? images;
+  // まだ紙面が無い（本文が空・まだ作っていない）あいだは、紙面と枠を出さない。本文が空かどうかは関数が返す（画面では判定しない）。
+  const [blank, setBlank] = useState(true);
+
+  // 表示する幅を、入れ物の幅に合わせる。
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const maxW = expanded ? EXPANDED_W : MAX_VIEW_W;
+    const ro = new ResizeObserver(() => setWidth(Math.max(240, Math.min(maxW, Math.floor(el.clientWidth)))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [expanded]);
+
+  async function draw(bytes: Uint8Array, viewW: number) {
+    // あとから始めた描き込みがあれば、こちらの結果は貼らない。
+    const drawId = ++drawSeq.current;
+    if (!pdfjsRef.current) {
+      const pdfjs = await import("pdfjs-dist");
+      pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+      pdfjsRef.current = pdfjs;
+    }
+    if (!workerRef.current) workerRef.current = new pdfjsRef.current.PDFWorker();
+    const task = pdfjsRef.current.getDocument({ data: bytes.slice(), worker: workerRef.current });
+    try {
+      const page = await (await task.promise).getPage(1);
+      const viewport = page.getViewport({ scale: (viewW / PAGE_W) * (window.devicePixelRatio || 1) });
+      const off = document.createElement("canvas");
+      off.width = Math.round(viewport.width);
+      off.height = Math.round(viewport.height);
+      await page.render({ canvas: off, viewport }).promise;
+      if (drawId !== drawSeq.current || !canvasRef.current) return;
+      const canvas = canvasRef.current;
+      if (canvas.width !== off.width || canvas.height !== off.height) {
+        canvas.width = off.width;
+        canvas.height = off.height;
+      }
+      canvas.style.width = `${viewW}px`;
+      canvas.style.height = `${(viewW * PAGE_H) / PAGE_W}px`;
+      canvas.getContext("2d")!.drawImage(off, 0, 0);
+    } finally {
+      void task.destroy();
+    }
+  }
+
+  // 本文・画像の位置が変わったら、PDF を作り直す（本文は打ち終わりを待つ）。
+  const key = JSON.stringify([input, images]);
+  useEffect(() => {
+    const id = ++seq.current;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await previewSummaryAction(teamId, occasionId, { ...input, images: images.map(({ keep, x, y, width: w, height: h }) => ({ keep, x, y, width: w, height: h })) });
+        if (id !== seq.current) return;
+        if (!res.ok) {
+          if (res.code === "empty_summary") {
+            setBlank(true);
+            pdfRef.current = null;
+            setStatus("本文を書くと、ここに紙面が出ます。");
+            return;
+          }
+          setStatus(summaryErrorMessage(res.code));
+          return;
+        }
+        setStatus(null);
+        pdfRef.current = res.data;
+        await draw(res.data, widthRef.current);
+        if (id === seq.current) setBlank(false);
+      } catch {
+        if (id === seq.current) setStatus(DRAW_FAILED);
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, teamId, occasionId]);
+
+  // 幅が変わったときは、PDF を作り直さず、同じ PDF を描き直す。
+  useEffect(() => {
+    widthRef.current = width;
+    if (!pdfRef.current) return;
+    draw(pdfRef.current, width).catch(() => setStatus(DRAW_FAILED));
+  }, [width]);
+
+  // 画面を離れたら、描画の別スレッド（worker）を壊し、あとから返るプレビューの結果は捨てる。
+  useEffect(
+    () => () => {
+      seq.current++;
+      drawSeq.current++;
+      workerRef.current?.destroy();
+      workerRef.current = null;
+    },
+    [],
+  );
+
+  function begin(e: React.PointerEvent, index: number, mode: Drag["mode"]) {
+    e.stopPropagation();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const { keep, ...origin } = images[index];
+    void keep;
+    setDrag({ index, mode, startX: e.clientX, startY: e.clientY, origin });
+    setLive(images);
+  }
+
+  function move(e: React.PointerEvent) {
+    if (!drag) return;
+    const dx = (e.clientX - drag.startX) / scale;
+    const dy = (e.clientY - drag.startY) / scale;
+    const o = drag.origin;
+    setLive((cur) =>
+      (cur ?? images).map((im, i) => {
+        if (i !== drag.index) return im;
+        if (drag.mode === "move") return { ...im, x: o.x + dx, y: o.y + dy };
+        const w = Math.max(24, o.width + dx);
+        return { ...im, width: w, height: (w * o.height) / o.width };
+      }),
+    );
+  }
+
+  function end() {
+    if (!drag) return;
+    const next = live ?? images;
+    setDrag(null);
+    setLive(null);
+    onChange(next);
+  }
+
+  return (
+    <section className="mt-8 lg:mt-6" aria-label="プレビュー">
+      {/* 拡大・縮小のボタンは、画面の幅が変わっても、紙面のすぐ右上に置く（見出しの行を紙面と同じ幅にする）。 */}
+      <div className="flex items-end justify-between gap-3" style={{ width }}>
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900">
+            プレビュー <span className="font-normal text-slate-500">（概要集と同じ紙面です）</span>
+          </h2>
+          <p className="mt-1 text-xs text-slate-500">画像の枠をドラッグすると動かせます。離すと、紙面が作り直されます。</p>
+        </div>
+        <button
+          type="button"
+          onClick={onToggleExpand}
+          aria-label={expanded ? "縮小（入力に戻る）" : "拡大"}
+          title={expanded ? "縮小（入力に戻る）" : "拡大"}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-900 hover:bg-slate-50"
+        >
+          {expanded ? <CollapseIcon /> : <ExpandIcon />}
+        </button>
+      </div>
+      <div ref={boxRef} className="mt-3">
+        <div
+          className="relative border border-slate-300 bg-white shadow-sm"
+          style={{ width, height: (width * PAGE_H) / PAGE_W }}
+        >
+          <canvas ref={canvasRef} className={blank ? "invisible block" : "block"} />
+          {status && (
+            <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-slate-500">{status}</div>
+          )}
+          {!blank &&
+            shown.map((im, i) => (
+              <div
+                key={im.keep}
+                data-frame={i}
+                onPointerDown={(e) => begin(e, i, "move")}
+                onPointerMove={move}
+                onPointerUp={end}
+                className={`absolute box-border cursor-move touch-none border-2 border-dashed border-rose-500 ${locked ? "pointer-events-none opacity-60" : ""}`}
+                style={{ left: im.x * scale, top: im.y * scale, width: im.width * scale, height: im.height * scale }}
+              >
+                <button
+                  type="button"
+                  aria-label={`画像 ${i + 1} を消す`}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => onRemove(i)}
+                  className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-rose-500 text-xs text-white"
+                >
+                  ×
+                </button>
+                <div
+                  aria-label={`画像 ${i + 1} の大きさを変える`}
+                  onPointerDown={(e) => begin(e, i, "resize")}
+                  onPointerMove={(e) => {
+                    e.stopPropagation();
+                    move(e);
+                  }}
+                  onPointerUp={(e) => {
+                    e.stopPropagation();
+                    end();
+                  }}
+                  className="absolute -bottom-1.5 -right-1.5 h-3 w-3 cursor-nwse-resize touch-none bg-rose-500"
+                />
+              </div>
+            ))}
+        </div>
+      </div>
+    </section>
+  );
+}

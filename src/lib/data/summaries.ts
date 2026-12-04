@@ -195,7 +195,9 @@ export async function saveSummary(db: Db, actor: Actor, teamId: number, occasion
       await tx.summaryImage.deleteMany({ where: { summaryId } });
       if (rows.length > 0) await tx.summaryImage.createMany({ data: rows.map((row) => ({ summaryId, ...row })) });
     }
-    return saved;
+    // 保存のあとの画像の並びの番号・位置・大きさも返す。画面が次の保存で keep に指す番号を、画像の本体を取り直さずに知れるように。
+    const placed = await tx.summaryImage.findMany({ where: { summaryId }, orderBy: { displayOrder: "asc" }, select: { displayOrder: true, x: true, y: true, width: true, height: true } });
+    return { ...saved, images: placed };
   };
   try {
     const row = db.$transaction ? await db.$transaction((tx) => write(tx as unknown as Db)) : await write(db);

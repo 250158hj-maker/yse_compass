@@ -375,3 +375,30 @@ describeDb("プレビューと概要集は、同じ入力から同じ紙面に�
     });
   });
 });
+
+describeDb("saveSummary の戻り値の画像（画面が、保存のあとに本体を取り直さないで済むように）", () => {
+  it("保存した画像の並びの番号・位置・大きさを、本体を付けずに返す", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9871);
+      const second = { x: 10, y: 20, width: 30, height: 40 };
+      const saved = await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED)), img(await jpeg(BLUE), second)] }, T0);
+      expect(saved.images).toStrictEqual([
+        { displayOrder: 1, ...AT },
+        { displayOrder: 2, ...second },
+      ]);
+
+      // 1 枚目を消すと、残った画像の番号は詰まる。
+      const removed = await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [{ keep: 2, ...second }] }, T1);
+      expect(removed.images).toStrictEqual([{ displayOrder: 1, ...second }]);
+    });
+  });
+
+  it("images を指定しない保存でも、保存されている画像を返す。画像が無ければ空の配列", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9872);
+      expect((await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, TEXT, T0)).images).toStrictEqual([]);
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED))] }, T0);
+      expect((await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, introduction: "直した" }, T1)).images).toStrictEqual([{ displayOrder: 1, ...AT }]);
+    });
+  });
+});

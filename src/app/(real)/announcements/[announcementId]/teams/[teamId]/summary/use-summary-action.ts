@@ -13,7 +13,14 @@ export function useSummaryAction() {
 
   function run<T>(action: () => Promise<SubmissionActionResult<T>>, onSuccess?: (data: T) => void) {
     startTransition(async () => {
-      const result = await action();
+      let result: SubmissionActionResult<T>;
+      try {
+        result = await action();
+      } catch {
+        // 通信やサーバーの側の失敗。受け止めないとエラーの画面に切り替わって、打った本文が消えるので、同じ画面で知らせる。
+        setError("保存できませんでした。時間をおいて、もう一度試してください。");
+        return;
+      }
       if (!result.ok) {
         setError(summaryErrorMessage(result.code));
         return;

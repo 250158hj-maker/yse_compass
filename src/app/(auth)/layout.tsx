@@ -1,8 +1,8 @@
 import { SessionProvider } from "@/context/SessionContext";
 
 // サインインの画面だけを包む（#185）。ヘッダーとデモ用の時計は付けない。
-// いまの /login はモックの人物ログインで、モックのセッションに書き込むので、Provider だけ入れている（案 1）。
-// 人物ログインを残すかは未決（#184）。置き換えたら、この Provider は外せる。
+// モックの人物ログインは外した（入口を閉じた）ので、この Provider は /login では使われない。
+// モックの人物ログインを戻すときに要るので、いまは残してある。戻さないと決まったら外せる。
 export default function AuthLayout({
   children,
 }: Readonly<{

@@ -212,6 +212,11 @@ model SummaryImage {
   summaryId    Int   @map("summary_id")
   displayOrder Int   @map("display_order")
   imageData    Bytes @map("image_data")
+  // 紙面（A4）の上の位置と大きさ。左上を原点とする pt（decisions.md 2026-11-30 の概要ページの形の行の ①）。CHECK は移行の SQL にある（06 6-7）。
+  x            Float
+  y            Float
+  width        Float
+  height       Float
 
   summary Summary @relation(fields: [summaryId], references: [id])
 

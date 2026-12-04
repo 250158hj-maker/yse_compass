@@ -45,32 +45,27 @@ export async function getPresentationDetailAction(teamId: number, occasionId: nu
   return run(isId(teamId) && isId(occasionId), (actor) => getPresentationDetail(prisma, actor, teamId, occasionId));
 }
 
-// 画面から送る画像は、1 枚ずつ { data: バイト列 } の箱に入れる。バイト列の配列（Uint8Array[]）をそのまま送ると、React が Server Action の引数を受け取るとき、
-// 配列の中のバイト列の長さ（バイト数）を合計して、上限（既定 100 万。Next の設定では変えられない）に数えるため、2 枚で約 1MB を超えると、関数に届く前に 500 になる（Issue #334）。
+// 画面から送る画像は、1 枚ずつオブジェクト（新しい画像は { data, x, y, width, height }、保存済みの画像は { keep, x, y, width, height }）で送る。
+// バイト列の配列（Uint8Array[]）をそのまま送ると、React が Server Action の引数を受け取るとき、配列の中のバイト列の長さ（バイト数）を合計して、
+// 上限（既定 100 万。Next の設定では変えられない）に数えるため、2 枚で約 1MB を超えると、関数に届く前に 500 になる（Issue #334）。
 // オブジェクトで包むと数えられない（React のエラーの文面が勧める「intermediate objects」）。10MB × 2 枚まで通ることを、React の送信（encodeReply）と受け取り（decodeReply）で確かめた。
-export type SummaryActionInput = Omit<SummaryInput, "images"> & { images?: { data: Uint8Array }[] };
+// 形（オブジェクトか・バイト列か・位置と大きさ）は、データ層が確かめて invalid_image で断る。バイト列をそのまま並べた形も、データ層が断る
+// （そのまま通すと、小さい画像では通り、大きい画像で初めて 500 になるため、関数の側でも受けない）。
+export type SummaryActionInput = SummaryInput;
 
-// 箱を開けて、データ層が受ける形（Uint8Array の並び）にする。バイト列をそのまま渡す形・箱でない値は、バイト列でない値にして、データ層に invalid_image で断らせる
-// （そのまま通すと、小さい画像では通り、大きい画像で初めて 500 になるため、関数の側でも受けない）。images が配列でないときも、そのまま渡して、データ層に断らせる。
-function unboxImages(input: SummaryActionInput): SummaryInput {
-  const { images, ...rest } = input;
-  if (!Array.isArray(images)) return images === undefined ? rest : { ...rest, images: images as never };
-  return { ...rest, images: images.map((box) => (typeof box === "object" && box !== null ? box.data : undefined) as Uint8Array) };
-}
-
-// 概要の中身（欄・自由な欄）の形と値は、データ層が確かめる。ここでは、入力がオブジェクトであることだけを確かめる。
+// 概要の中身（欄・自由な欄・画像）の形と値は、データ層が確かめる。ここでは、入力がオブジェクトであることだけを確かめる。
 export async function saveSummaryAction(teamId: number, occasionId: number, input: SummaryActionInput) {
-  return run(isId(teamId) && isId(occasionId) && typeof input === "object" && input !== null, (actor) => saveSummary(prisma, actor, teamId, occasionId, unboxImages(input)));
+  return run(isId(teamId) && isId(occasionId) && typeof input === "object" && input !== null, (actor) => saveSummary(prisma, actor, teamId, occasionId, input));
 }
 
 export async function getOwnSummaryAction(teamId: number, occasionId: number) {
   return run(isId(teamId) && isId(occasionId), (actor) => getOwnSummary(prisma, actor, teamId, occasionId));
 }
 
-// 概要の画像（取り込み済みの JPEG のバイト列）。Buffer ではなく Uint8Array にして返す（画面への受け渡しの形を単純にするため）。
+// 概要の画像（取り込み済みの JPEG のバイト列と、紙面の上の位置と大きさ）。Buffer ではなく Uint8Array にして返す（画面への受け渡しの形を単純にするため）。
 // 画面との間で、画像のバイト列を Server Action の引数・戻り値として受け渡せるかは、画面の側の実装と一緒に確かめる（このファイルのテストは、関数の呼び出しまでで、画面との送受信は通らない）。
 export async function getSummaryImagesAction(teamId: number, occasionId: number) {
-  return run(isId(teamId) && isId(occasionId), async (actor) => (await getSummaryImages(prisma, actor, teamId, occasionId)).map((image) => ({ displayOrder: image.displayOrder, imageData: new Uint8Array(image.imageData) })));
+  return run(isId(teamId) && isId(occasionId), async (actor) => (await getSummaryImages(prisma, actor, teamId, occasionId)).map((image) => ({ ...image, imageData: new Uint8Array(image.imageData) })));
 }
 
 export async function listOccasionPresentationsAction(occasionId: number) {

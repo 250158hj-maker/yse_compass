@@ -60,6 +60,10 @@ const TEXT: SummaryInput = { introduction: "はじめに", workOverview: "作品
 
 // 色の違う JPEG（どの画像かを取り出したあとの色で見分けるため）。
 const jpeg = (color: string, width = 300, height = 200) => sharp({ create: { width, height, channels: 3, background: color } }).jpeg().toBuffer();
+// 紙面の上の位置と大きさ（pt）。値そのものはどれでもよい（取り込みの検査とは関係しない）。
+const AT = { x: 36, y: 120, width: 240, height: 160 };
+// 新しい画像を、位置と大きさを添えて渡す形にする。
+const img = (data: Uint8Array, at: { x: number; y: number; width: number; height: number } = AT) => ({ data, ...at });
 const RED = "#ff0000";
 const BLUE = "#0000ff";
 const GREEN = "#00ff00";
@@ -78,7 +82,7 @@ describeDb("saveSummary の画像（06 summary_images・H-52・H-53 の先行方
   it("画像つきで保存すると、取り込みの形（JPEG・長辺 1200px 以内）で、並びの順に保存される", async () => {
     await inTransaction(async (db) => {
       const s = await setup(db, 9851);
-      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [await jpeg(RED, 3000, 2000), await jpeg(BLUE)] }, T0);
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED, 3000, 2000)), img(await jpeg(BLUE))] }, T0);
       const images = await getSummaryImages(db, s.a.actor, s.a.teamId, s.occasionId);
       expect(images.map((x) => x.displayOrder)).toEqual([1, 2]);
       const first = await sharp(images[0].imageData).metadata();
@@ -91,7 +95,7 @@ describeDb("saveSummary の画像（06 summary_images・H-52・H-53 の先行方
   it("images を指定しない保存は、いまの画像を変えない。空の配列は、画像をすべて消す", async () => {
     await inTransaction(async (db) => {
       const s = await setup(db, 9852);
-      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [await jpeg(RED)] }, T0);
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED))] }, T0);
       await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, introduction: "直した" }, T1);
       expect(await getSummaryImages(db, s.a.actor, s.a.teamId, s.occasionId)).toHaveLength(1);
       await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [] }, T1);
@@ -102,9 +106,9 @@ describeDb("saveSummary の画像（06 summary_images・H-52・H-53 の先行方
   it("差し替えでは、画像を入れ替える（枚数が減っても、並びの重複で失敗しない）。他のチームの画像は変えない", async () => {
     await inTransaction(async (db) => {
       const s = await setup(db, 9853);
-      await saveSummary(db, s.b.actor, s.b.teamId, s.occasionId, { ...TEXT, images: [await jpeg(GREEN)] }, T0);
-      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [await jpeg(RED), await jpeg(BLUE)] }, T0);
-      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [await jpeg(BLUE)] }, T1);
+      await saveSummary(db, s.b.actor, s.b.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(GREEN))] }, T0);
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED)), img(await jpeg(BLUE))] }, T0);
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(BLUE))] }, T1);
       const a = await getSummaryImages(db, s.a.actor, s.a.teamId, s.occasionId);
       expect(a.map((x) => x.displayOrder)).toEqual([1]);
       expect((await firstPixel(a[0].imageData))[2]).toBeGreaterThan(200);
@@ -115,8 +119,8 @@ describeDb("saveSummary の画像（06 summary_images・H-52・H-53 の先行方
   it("画像だけを変えた保存でも、最終更新日時が進む。初回提出日時は変わらない（06 summary_images の注）", async () => {
     await inTransaction(async (db) => {
       const s = await setup(db, 9854);
-      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [await jpeg(RED)] }, T0);
-      const saved = await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [await jpeg(BLUE)] }, T1);
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED))] }, T0);
+      const saved = await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(BLUE))] }, T1);
       expect(saved.firstSubmittedAt).toEqual(T0);
       expect(saved.lastSubmittedAt).toEqual(T1);
     });
@@ -125,16 +129,16 @@ describeDb("saveSummary の画像（06 summary_images・H-52・H-53 の先行方
   it("枚数が上限を超える・画像でない・形式が合わないときは invalid_image で、本文も画像も保存しない", async () => {
     await inTransaction(async (db) => {
       const s = await setup(db, 9855);
-      const tooMany = await Promise.all(Array.from({ length: MAX_SUMMARY_IMAGES + 1 }, () => jpeg(RED)));
+      const tooMany = await Promise.all(Array.from({ length: MAX_SUMMARY_IMAGES + 1 }, async () => img(await jpeg(RED))));
       await expectError(saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: tooMany }, T0), "invalid_image");
-      await expectError(saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [await jpeg(RED), Buffer.from("画像ではない")] }, T0), "invalid_image");
-      await expectError(saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [await sharp({ create: { width: 20, height: 20, channels: 3, background: RED } }).webp().toBuffer()] }, T0), "invalid_image");
+      await expectError(saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED)), img(Buffer.from("画像ではない"))] }, T0), "invalid_image");
+      await expectError(saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await sharp({ create: { width: 20, height: 20, channels: 3, background: RED } }).webp().toBuffer())] }, T0), "invalid_image");
       await expectError(saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: "文字列" as never }, T0), "invalid_image");
       await expectError(saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [[1, 2, 3]] as never }, T0), "invalid_image");
       expect(await db.summary.count({ where: { teamId: s.a.teamId } })).toBe(0);
       // すでに保存してあるときは、失敗しても、本文も画像もそのまま。
-      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [await jpeg(RED)] }, T0);
-      await expectError(saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, introduction: "直した", images: [Buffer.from("x")] }, T1), "invalid_image");
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED))] }, T0);
+      await expectError(saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, introduction: "直した", images: [img(Buffer.from("x"))] }, T1), "invalid_image");
       const kept = await db.summary.findFirstOrThrow({ where: { teamId: s.a.teamId } });
       expect([kept.introduction, kept.lastSubmittedAt]).toEqual(["はじめに", T0]);
       expect(await getSummaryImages(db, s.a.actor, s.a.teamId, s.occasionId)).toHaveLength(1);
@@ -144,15 +148,92 @@ describeDb("saveSummary の画像（06 summary_images・H-52・H-53 の先行方
   it("画像だけで、本文の欄がすべて空の保存は、empty_summary（画像は本文の欄に数えない）", async () => {
     await inTransaction(async (db) => {
       const s = await setup(db, 9856);
-      await expectError(saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { images: [await jpeg(RED)] }, T0), "empty_summary");
+      await expectError(saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { images: [img(await jpeg(RED))] }, T0), "empty_summary");
       expect(await db.summary.count({ where: { teamId: s.a.teamId } })).toBe(0);
+    });
+  });
+
+  it("位置と大きさを画像ごとに保存して返す。紙面の外の値・小数も、そのまま保存する（はみ出しは PDF で切る：H-80 ③ の既定）", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9871);
+      const outside = { x: -50.5, y: 900, width: 700.25, height: 0.5 };
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED)), img(await jpeg(BLUE), outside)] }, T0);
+      const images = await getSummaryImages(db, s.a.actor, s.a.teamId, s.occasionId);
+      expect(images.map(({ displayOrder, x, y, width, height }) => ({ displayOrder, x, y, width, height }))).toEqual([
+        { displayOrder: 1, ...AT },
+        { displayOrder: 2, ...outside },
+      ]);
+    });
+  });
+
+  it("keep で保存済みの画像を指すと、本体を送らずに、位置と大きさ・並びだけを変えられる。最終更新日時は進む", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9872);
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED)), img(await jpeg(BLUE))] }, T0);
+      const moved = { x: 300, y: 400, width: 120, height: 90 };
+      // 並びを入れ替え（青を 1 枚目に）、赤の位置を変える。
+      const saved = await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [{ keep: 2, ...AT }, { keep: 1, ...moved }] }, T1);
+      expect(saved.lastSubmittedAt).toEqual(T1);
+      const images = await getSummaryImages(db, s.a.actor, s.a.teamId, s.occasionId);
+      expect(images.map((x) => x.displayOrder)).toEqual([1, 2]);
+      expect((await firstPixel(images[0].imageData))[2]).toBeGreaterThan(200); // 1 枚目は青
+      expect((await firstPixel(images[1].imageData))[0]).toBeGreaterThan(200); // 2 枚目は赤
+      expect({ x: images[1].x, y: images[1].y, width: images[1].width, height: images[1].height }).toEqual(moved);
+      // 保存済みの 1 枚を残し、新しい 1 枚を足す。残さなかった画像は消える。
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [{ keep: 2, ...AT }, img(await jpeg(GREEN))] }, T1);
+      const after = await getSummaryImages(db, s.a.actor, s.a.teamId, s.occasionId);
+      expect((await firstPixel(after[0].imageData))[0]).toBeGreaterThan(200); // 残した赤
+      expect((await firstPixel(after[1].imageData))[1]).toBeGreaterThan(200); // 新しい緑
+    });
+  });
+
+  it("keep が保存済みの画像を指していない・同じ画像を 2 回指す・data と keep の両方か片方も無い・位置と大きさが壊れているときは invalid_image で、何も変えない", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9873);
+      // 概要がまだ無いときの keep は、指す先が無い。
+      await expectError(saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [{ keep: 1, ...AT }] }, T0), "invalid_image");
+      expect(await db.summary.count({ where: { teamId: s.a.teamId } })).toBe(0);
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED))] }, T0);
+      const image = await jpeg(BLUE);
+      const bad: unknown[][] = [
+        [{ keep: 2, ...AT }],
+        [{ keep: 1, ...AT }, { keep: 1, ...AT }],
+        [{ keep: 0, ...AT }],
+        [{ keep: "1", ...AT }],
+        [{ data: image, keep: 1, ...AT }],
+        [{ ...AT }],
+        [{ data: image }],
+        [img(image, { ...AT, x: Number.NaN })],
+        [img(image, { ...AT, y: Number.POSITIVE_INFINITY })],
+        [img(image, { ...AT, width: 0 })],
+        [img(image, { ...AT, height: -1 })],
+        [img(image, { ...AT, x: "10" as never })],
+        [image],
+      ];
+      for (const images of bad) {
+        await expectError(saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, introduction: "直した", images: images as never }, T1), "invalid_image");
+      }
+      const kept = await db.summary.findFirstOrThrow({ where: { teamId: s.a.teamId } });
+      expect([kept.introduction, kept.lastSubmittedAt]).toEqual(["はじめに", T0]);
+      const images = await getSummaryImages(db, s.a.actor, s.a.teamId, s.occasionId);
+      expect(images.map(({ x, y, width, height }) => ({ x, y, width, height }))).toEqual([AT]);
+    });
+  });
+
+  it("DB の CHECK も、有限でない値と、正でない幅・高さを断る（06 summary_images）", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9874);
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED))] }, T0);
+      const raw = db as unknown as PrismaClient;
+      // 失敗した文はトランザクションを中断させるので、確かめるのは 1 文だけ（NaN は、PostgreSQL ではどの数より大きい扱いで、'Infinity' との比べで外れる）。
+      await expect(raw.$executeRawUnsafe(`UPDATE "summary_images" SET "x" = 'NaN' WHERE "summary_id" = (SELECT "id" FROM "summaries" WHERE "team_id" = ${s.a.teamId})`)).rejects.toThrow(/summary_images_placement_check/);
     });
   });
 
   it("認可・年度の確認が先：他チームの生徒・先生は、画像の検査より前に forbidden。アーカイブ済みの年度は year_archived", async () => {
     await inTransaction(async (db) => {
       const s = await setup(db, 9857);
-      const bad = [Buffer.from("画像ではない")];
+      const bad = [img(Buffer.from("画像ではない"))];
       await expectError(saveSummary(db, s.b.actor, s.a.teamId, s.occasionId, { ...TEXT, images: bad }, T0), "forbidden");
       await expectError(saveSummary(db, teacher, s.a.teamId, s.occasionId, { ...TEXT, images: bad }, T0), "forbidden");
       await setYearArchived(db, teacher, s.fiscalYearId, true);
@@ -174,7 +255,7 @@ describeDb("getSummaryImages（画像の取得：概要の本文と同じ線引�
   it("公開前の発表会は、先生と自チームの生徒だけ。他チームの生徒は forbidden。公開後は他チームの生徒にも返す", async () => {
     await inTransaction(async (db) => {
       const s = await setup(db, 9862);
-      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [await jpeg(RED)] }, T0);
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED))] }, T0);
       expect(await getSummaryImages(db, teacher, s.a.teamId, s.occasionId)).toHaveLength(1);
       expect(await getSummaryImages(db, s.a.actor, s.a.teamId, s.occasionId)).toHaveLength(1);
       await expectError(getSummaryImages(db, s.b.actor, s.a.teamId, s.occasionId), "forbidden");
@@ -186,8 +267,8 @@ describeDb("getSummaryImages（画像の取得：概要の本文と同じ線引�
   it("アーカイブ済みの年度は、生徒には無いのと同じ結果。先生には返す。他のチームの画像は混ざらない", async () => {
     await inTransaction(async (db) => {
       const s = await setup(db, 9863);
-      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [await jpeg(RED)] }, T0);
-      await saveSummary(db, s.b.actor, s.b.teamId, s.occasionId, { ...TEXT, images: [await jpeg(BLUE), await jpeg(GREEN)] }, T0);
+      await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(RED))] }, T0);
+      await saveSummary(db, s.b.actor, s.b.teamId, s.occasionId, { ...TEXT, images: [img(await jpeg(BLUE)), img(await jpeg(GREEN))] }, T0);
       expect(await getSummaryImages(db, teacher, s.a.teamId, s.occasionId)).toHaveLength(1);
       await setYearArchived(db, teacher, s.fiscalYearId, true);
       await expectError(getSummaryImages(db, s.a.actor, s.a.teamId, s.occasionId), "occasion_not_found");

@@ -173,7 +173,15 @@ export async function saveSummary(db: Db, actor: Actor, teamId: number, occasion
   const columns = { ...data, extraSections: data.extraSections as unknown as Prisma.InputJsonValue };
   // 概要の行と画像の入れ替えは、1 つのトランザクションで行う（片方だけ残る状態を作らない）。画像だけを変えた保存でも、最終更新日時は進む（upsert の update）。
   const write = async (tx: Db) => {
-    // keep が指す保存済みの画像の本体を、書き込みの前に読む。指す先が無ければ、何も書かずに断る。
+    // 同時に初回の保存が走っても、一意制約（チーム × 発表会）の上で 1 行に収まる。
+    const { id: summaryId, ...saved } = await tx.summary.upsert({
+      where: { teamId_eventOccasionId: { teamId, eventOccasionId: occasionId } },
+      create: { teamId, eventOccasionId: occasionId, ...columns, firstSubmittedAt: now, lastSubmittedAt: now },
+      update: { ...columns, lastSubmittedAt: now },
+      select: { id: true, ...selectColumns },
+    });
+    // keep が指す保存済みの画像の本体は、概要の行を書いたあとに読む。先に読むと、同じチームの別の保存が消した画像を、行のロックを待ったあとで書き戻しうる。
+    // 指す先が無ければ断る（トランザクションごと取り消すので、本文も残らない）。
     const current = normalized?.some((image) => "keep" in image)
       ? await tx.summaryImage.findMany({ where: { summary: { teamId, eventOccasionId: occasionId } }, select: { displayOrder: true, imageData: true } })
       : [];
@@ -182,13 +190,6 @@ export async function saveSummary(db: Db, actor: Actor, teamId: number, occasion
       const imageData = "data" in image ? new Uint8Array(image.data) : current.find((row) => row.displayOrder === image.keep)?.imageData;
       if (!imageData) throw new SubmissionError("invalid_image");
       return { displayOrder: index + 1, imageData, x, y, width, height };
-    });
-    // 同時に初回の保存が走っても、一意制約（チーム × 発表会）の上で 1 行に収まる。
-    const { id: summaryId, ...saved } = await tx.summary.upsert({
-      where: { teamId_eventOccasionId: { teamId, eventOccasionId: occasionId } },
-      create: { teamId, eventOccasionId: occasionId, ...columns, firstSubmittedAt: now, lastSubmittedAt: now },
-      update: { ...columns, lastSubmittedAt: now },
-      select: { id: true, ...selectColumns },
     });
     if (rows) {
       // 並びの入れ替えは、行を更新せず、消して入れ直す（06 summary_images の注。UNIQUE は DEFERRABLE にしない）。位置と大きさだけを変えた保存も同じ。

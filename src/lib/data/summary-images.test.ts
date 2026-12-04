@@ -14,7 +14,7 @@ import { describeDb } from "@/test/describe-db";
 
 // DB を使うテスト。流儀は summaries.test.ts と同じ（各テストはトランザクションの中で動かし、最後に取り消す）。
 // 画像の取り込み（向き・縮小・形式）の細部は summary-image.test.ts が見る。ここは、保存・取得・認可・日時の動きを見る。
-// 画像を保存する途中（概要の行の保存のあと・画像の入れ替えの前後）で失敗したときのロールバックは、トランザクションの中のテストでは再現できないので、確かめていない。
+// 概要の行を保存したあとの失敗（指す先の無い keep）が取り消されることは、下の keep のテストが確かめる。画像の入れ替えの途中（消したあと・入れる前）の失敗は、確かめていない。
 
 type Db = Parameters<typeof saveSummary>[0] & Parameters<typeof setupFiscalYear>[0] & Parameters<typeof createTeam>[0] & Parameters<typeof setOccasionPublished>[0] & Pick<PrismaClient, "user" | "schoolClass" | "work" | "presentation" | "$transaction">;
 

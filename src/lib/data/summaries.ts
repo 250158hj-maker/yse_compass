@@ -22,7 +22,8 @@ import { MAX_SUMMARY_IMAGES } from "@/lib/summary-image-rules";
 // 保存できるのは自チームの生徒だけ。先生は保存しない（先生の代理提出は正典に無い）。読み取り（編集フォーム用）も自チームの生徒だけ。
 // 認可の一次防衛線はここに置く（画面や Server Action が先に弾いても、ここでも必ず確かめる）。
 
-// $transaction があるのは素の PrismaClient のとき。トランザクションの中（テスト、呼び出し側のまとまり）では無い。
+// $transaction があれば、保存の書き込みをその中にまとめる。このリポジトリの Prisma では、素の PrismaClient だけでなく、トランザクションの中のクライアント（テスト、呼び出し側のまとまり）にも
+// $transaction があり、中の失敗は、外のトランザクションを止めずに、その分だけ取り消される。
 type Db = Pick<PrismaClient, "eventOccasion" | "materialSlot" | "summary" | "summaryImage" | "team" | "teamMember"> & Partial<Pick<PrismaClient, "$transaction">>;
 
 // 自由な欄（チームが見出しを付ける欄）の件数の上限。H-37 の先行方針。DB の制約にはせず、ここ 1 か所で守る。

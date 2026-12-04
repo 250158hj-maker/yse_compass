@@ -125,6 +125,18 @@ describeDb("概要集の生成の Server Action（SC-11）", () => {
     });
   });
 
+  it("無い発表会は occasion_not_found、概要を出したチームが無ければ nothing_to_bundle", async () => {
+    await inTransaction(async (db) => {
+      const occasionId = await setup(db, 9885);
+      signInAs("teacher");
+      expect(await generateSummaryBookletAction(occasionId + 100000, { skipConfirmed: true })).toEqual({ ok: false, code: "occasion_not_found" });
+      // 同じ年度の別の発表会には、どのチームも概要を出していない。
+      const { fiscalYearId } = await db.eventOccasion.findUniqueOrThrow({ where: { id: occasionId } });
+      const empty = await db.eventOccasion.findFirstOrThrow({ where: { fiscalYearId, kind: "設計" } });
+      expect(await generateSummaryBookletAction(empty.id, { skipConfirmed: true })).toEqual({ ok: false, code: "nothing_to_bundle" });
+    });
+  });
+
   it("生徒は forbidden。サインインしていなければ unauthenticated、id の形が違えば invalid_input（データ層を呼ばない）", async () => {
     await inTransaction(async (db) => {
       const occasionId = await setup(db, 9884);

@@ -122,6 +122,7 @@
 | DB | PostgreSQL | 企画書 §2-3 |
 | 認証 | Auth.js（Google Provider・学校 Workspace アカウント） | 企画書 §2-3 |
 | スタイル | Tailwind CSS 4 | `docs/decisions.md`（2026-09-06） |
+| テスト | Vitest（`pnpm test`＝`vitest run`） | `docs/decisions.md`（2026-12-06） |
 | UI 最適化 | React Compiler（`next.config.ts` の `reactCompiler: true`） | `docs/decisions.md`（2026-09-06） |
 | パッケージマネージャ | pnpm | `docs/decisions.md`（2026-09-06） |
 | バンドラ | Turbopack（固定） | `docs/decisions.md`（2026-09-04） |

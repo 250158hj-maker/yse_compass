@@ -335,6 +335,8 @@ export function SummaryForm({
         images={images}
         onChange={setImages}
         onRemove={(i) => {
+          // 保存・画像の足しの間は消さない（ほかの操作と同じ。保存の結果で一覧を置き換えるので、その間の操作は消える）。
+          if (locked) return;
           setImages(images.filter((_, k) => k !== i));
           setDone(null);
         }}

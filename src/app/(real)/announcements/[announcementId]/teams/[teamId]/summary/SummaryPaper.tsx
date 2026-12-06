@@ -101,7 +101,16 @@ export function SummaryPaper({
     return () => ro.disconnect();
   }, [expanded]);
 
-  async function draw(bytes: Uint8Array, viewW: number) {
+  // 紙面を出せなかったときは、紙面と枠を隠して、案内だけを白い紙の上に出す（前の紙面に重ねない）。
+  // 走っている描き込みの番号も進めて、あとから返る描き込みが紙面を出し直さないようにする。
+  function hidePaper(message: string) {
+    drawSeq.current++;
+    setBlank(true);
+    setStatus(message);
+  }
+
+  // 貼れたら true、あとから始めた描き込みに譲って貼らなかったら false を返す。
+  async function draw(bytes: Uint8Array, viewW: number): Promise<boolean> {
     // あとから始めた描き込みがあれば、こちらの結果は貼らない。
     const drawId = ++drawSeq.current;
     if (!pdfjsRef.current) {
@@ -118,7 +127,7 @@ export function SummaryPaper({
       off.width = Math.round(viewport.width);
       off.height = Math.round(viewport.height);
       await page.render({ canvas: off, viewport }).promise;
-      if (drawId !== drawSeq.current || !canvasRef.current) return;
+      if (drawId !== drawSeq.current || !canvasRef.current) return false;
       const canvas = canvasRef.current;
       if (canvas.width !== off.width || canvas.height !== off.height) {
         canvas.width = off.width;
@@ -127,6 +136,7 @@ export function SummaryPaper({
       canvas.style.width = `${viewW}px`;
       canvas.style.height = `${(viewW * PAGE_H) / PAGE_W}px`;
       canvas.getContext("2d")!.drawImage(off, 0, 0);
+      return true;
     } finally {
       void task.destroy();
     }
@@ -141,21 +151,19 @@ export function SummaryPaper({
         const res = await previewSummaryAction(teamId, occasionId, { ...input, images: images.map(({ keep, x, y, width: w, height: h }) => ({ keep, x, y, width: w, height: h })) });
         if (id !== seq.current) return;
         if (!res.ok) {
-          if (res.code === "empty_summary") {
-            setBlank(true);
-            pdfRef.current = null;
-            setStatus("本文を書くと、ここに紙面が出ます。");
-            return;
-          }
-          setStatus(summaryErrorMessage(res.code));
+          pdfRef.current = null;
+          hidePaper(res.code === "empty_summary" ? "本文を書くと、ここに紙面が出ます。" : summaryErrorMessage(res.code));
           return;
         }
         setStatus(null);
         pdfRef.current = res.data;
-        await draw(res.data, widthRef.current);
-        if (id === seq.current) setBlank(false);
+        // 貼らなかったとき（あとから始めた描き込みに譲った・失敗で隠した）は、紙面の出し入れをその描き込みに任せる。
+        const drawn = await draw(res.data, widthRef.current);
+        if (drawn && id === seq.current) setBlank(false);
       } catch {
-        if (id === seq.current) setStatus(DRAW_FAILED);
+        if (id !== seq.current) return;
+        pdfRef.current = null;
+        hidePaper(DRAW_FAILED);
       }
     }, 250);
     return () => clearTimeout(timer);
@@ -166,7 +174,14 @@ export function SummaryPaper({
   useEffect(() => {
     widthRef.current = width;
     if (!pdfRef.current) return;
-    draw(pdfRef.current, width).catch(() => setStatus(DRAW_FAILED));
+    // 描き直しの失敗では PDF を残し、次に幅が変わったときに描き直せたら、紙面を出し直す。
+    draw(pdfRef.current, width)
+      .then((drawn) => {
+        if (!drawn) return;
+        setStatus(null);
+        setBlank(false);
+      })
+      .catch(() => hidePaper(DRAW_FAILED));
   }, [width]);
 
   // 画面を離れたら、描画の別スレッド（worker）を壊し、あとから返るプレビューの結果は捨てる。
@@ -257,6 +272,7 @@ export function SummaryPaper({
                   aria-label={`画像 ${i + 1} を消す`}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={() => onRemove(i)}
+                  disabled={locked}
                   className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-rose-500 text-xs text-white"
                 >
                   ×

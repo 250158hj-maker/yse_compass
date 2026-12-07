@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge, LateBadge, PhaseBadge, StatusBadge } from "@/components/ui/Badge";
+import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { buttonClassName } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { InlineNotice } from "@/components/ui/InlineNotice";
@@ -50,11 +51,19 @@ export default async function HomePage() {
   const isTeacher = user.role === "teacher";
   const current = await getCurrentYearOccasions(prisma, actor);
 
-  const header = <PageHeader title="ホーム" meta={current ? `${current.fiscalYear.year}年度` : undefined} />;
+  const header = (
+    <>
+      {/* ホームにはパンくずを出さないが、画面名の高さを他の画面と揃えるために、同じ部品を見えない状態で置く。 */}
+      <div className="invisible" aria-hidden>
+        <Breadcrumbs items={[{ label: "ホーム" }]} />
+      </div>
+      <PageHeader title="ホーム" meta={current ? `${current.fiscalYear.year}年度` : undefined} />
+    </>
+  );
 
   if (!current || current.occasions.length === 0) {
     return (
-      <div className="mx-auto max-w-4xl">
+      <div className="mx-auto max-w-6xl">
         {header}
         <div className="mt-6">
           <InlineNotice tone="warning">
@@ -84,7 +93,7 @@ export default async function HomePage() {
   const summaries = isTeacher ? await getSubmissionSummaries(prisma, actor) : null;
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-6xl">
       {header}
 
       {nowPresenting.length > 0 && (

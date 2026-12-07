@@ -27,12 +27,24 @@
 
 ## 3. DB に入る
 
+**教室の PC（DB が Docker）**
+
 ```bash
 # [Ubuntu] リポジトリのディレクトリ（~/workspace/yse_compass）で。ユーザー名・DB 名は、コンテナの環境変数から読む（値を打たない・出さない）
 docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
 - DB の認証情報は、`demo-server.md` のステップ 4-2 のとおり、既定から変えてある。**値を打たずに入る**この形にする。
+
+**AWS 上のサーバー（DB をサーバーに直接入れた形：`aws-server-drafts.md` §1 の 2026-12-03 の方針。実機では未実行）**
+
+```bash
+# [Ubuntu] どのディレクトリでもよいが、postgres ユーザーが入れる場所（/tmp）で打つ
+cd /tmp && sudo -u postgres psql -d yse_compass -v HISTFILE=/dev/null
+```
+
+- `HISTFILE=/dev/null` は、打ったアドレスが `psql` の履歴のファイルに残らないようにするため。
+- 入ったあとの手順（§4 以降）は同じ。A と B は、同じ接続のまま続けて打つ（一時テーブルが接続の間だけ残るため）。
 
 ## 4. メンバー行の `id` を調べる
 

@@ -18,7 +18,7 @@ export function YearsHeader({ defaultClassNames, previousYear }: { defaultClassN
         title="年度管理"
         actions={
           <>
-            <Link href="/announcements" className="mr-2 text-sm text-brand-600 hover:underline">
+            <Link href="/announcements" className="text-sm font-medium text-brand-600 hover:underline">
               発表会一覧へ
             </Link>
             <Button variant={open ? "secondary" : "primary"} onClick={() => setOpen((v) => !v)}>

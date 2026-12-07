@@ -42,6 +42,9 @@ const destinations = [
   { path: "edit", label: "発表会編集" },
 ];
 
+// 狭い幅の 2 つのボタン（タイムテーブル・管理メニュー）で、同じ見た目にする。
+const narrowButtonClassName = buttonClassName("secondary", "whitespace-nowrap max-sm:px-3 max-[359px]:px-2 max-[359px]:text-xs");
+
 export function OccasionCards({ occasionId, isTeacher }: { occasionId: number; isTeacher: boolean }) {
   const shown = isTeacher ? destinations : destinations.filter((d) => d.path === "timetable");
 
@@ -64,7 +67,20 @@ export function OccasionCards({ occasionId, isTeacher }: { occasionId: number; i
   );
 }
 
-export function OccasionMenu({ occasionId, isPublished }: { occasionId: number; isPublished: boolean }) {
+// 狭い幅の先生向けの行。カードと同じ場所に置き、幅を変えても位置が飛ばないようにする。
+export function OccasionNarrowActions({ occasionId, isPublished }: { occasionId: number; isPublished: boolean }) {
+  const timetable = destinations.find((d) => d.path === "timetable")!;
+  return (
+    <div className="flex items-center gap-2 sm:hidden">
+      <Link href={`/announcements/${occasionId}/${timetable.path}`} className={narrowButtonClassName}>
+        {timetable.label}
+      </Link>
+      <OccasionMenu occasionId={occasionId} isPublished={isPublished} />
+    </div>
+  );
+}
+
+function OccasionMenu({ occasionId, isPublished }: { occasionId: number; isPublished: boolean }) {
   const [open, setOpen] = useState(false);
   const menuId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -101,7 +117,7 @@ export function OccasionMenu({ occasionId, isPublished }: { occasionId: number; 
           aria-expanded={open}
           aria-controls={menuId}
           onClick={() => setOpen((v) => !v)}
-          className={buttonClassName("secondary", "whitespace-nowrap max-sm:px-3 max-[359px]:px-2 max-[359px]:text-xs")}
+          className={narrowButtonClassName}
         >
           管理メニュー
           <span aria-hidden>▾</span>
@@ -122,6 +138,8 @@ export function OccasionMenu({ occasionId, isPublished }: { occasionId: number; 
               disabled={publish.pending}
               onClick={() => {
                 setOpen(false);
+                // 押した項目はメニューと一緒に隠れるので、フォーカスをメニューのボタンに戻してから確認を出す。
+                toggleRef.current?.focus();
                 publish.ask();
               }}
               className={`${item} ${isPublished ? "text-rose-600" : "text-slate-700"} disabled:text-slate-300`}

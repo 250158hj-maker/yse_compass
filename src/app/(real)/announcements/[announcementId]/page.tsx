@@ -2,7 +2,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge, PhaseBadge } from "@/components/ui/Badge";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
-import { buttonClassName } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { InlineNotice } from "@/components/ui/InlineNotice";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -15,7 +14,7 @@ import { formatDateTime, formatOccasionDate } from "@/lib/format";
 import { parseId } from "@/lib/ids";
 import { prisma } from "@/lib/prisma";
 import type { AnnouncementPhase } from "@/lib/types";
-import { OccasionCards, OccasionMenu } from "./OccasionActions";
+import { OccasionCards, OccasionNarrowActions } from "./OccasionActions";
 import { PublishToggle } from "./PublishToggle";
 
 // 対応: docs/design/04-screen.md SC-04（発表会詳細）。Issue #184（モックの画面を本番仕様にする）の 2 枚目。
@@ -83,15 +82,7 @@ export default async function AnnouncementDetailPage({ params }: { params: Promi
         {occasion.fiscalYear.isArchived && <InlineNotice tone="warning">この年度はアーカイブ済みです。</InlineNotice>}
 
         <OccasionCards occasionId={occasion.id} isTeacher={isTeacher} />
-        {/* 狭い幅の先生向け。カードと同じ場所に置き、幅を変えても位置が飛ばないようにする。 */}
-        {isTeacher && (
-          <div className="flex items-center gap-2 sm:hidden">
-            <Link href={`/announcements/${occasion.id}/timetable`} className={buttonClassName("secondary", "whitespace-nowrap max-sm:px-3 max-[359px]:px-2 max-[359px]:text-xs")}>
-              タイムテーブル
-            </Link>
-            <OccasionMenu occasionId={occasion.id} isPublished={occasion.isPublished} />
-          </div>
-        )}
+        {isTeacher && <OccasionNarrowActions occasionId={occasion.id} isPublished={occasion.isPublished} />}
 
         {slots && (
           <section>

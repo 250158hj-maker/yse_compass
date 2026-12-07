@@ -15,6 +15,7 @@ import { formatDateTime, formatOccasionDate } from "@/lib/format";
 import { parseId } from "@/lib/ids";
 import { prisma } from "@/lib/prisma";
 import type { AnnouncementPhase } from "@/lib/types";
+import { OccasionCards, OccasionMenu } from "./OccasionActions";
 import { PublishToggle } from "./PublishToggle";
 
 // 対応: docs/design/04-screen.md SC-04（発表会詳細）。Issue #184（モックの画面を本番仕様にする）の 2 枚目。
@@ -28,6 +29,7 @@ import { PublishToggle } from "./PublishToggle";
 // 追加：発表会編集（SC-05）へのボタンを、見出しの右に置いた（先生だけ。SC-05 を本実装に置き換えた PR で足した）。
 // 追加：全員向けのタイムテーブル（SC-07）へのボタンを、見出しの右に置いた（SC-07 を本実装に置き換えた PR で足した。04 の SC-04 の共通）。
 // 追加：発表（チーム）一覧の各行は、発表詳細（SC-12）へのリンクにした（SC-12 を本実装に置き換えた PR で、モックの見た目の押せるカードに戻した）。
+// 変更：先生向けの導線は、広い幅ではカード（公開・公開解除は見出しの右）、狭い幅では見出しの下の「タイムテーブル」と「管理メニュー」にした（OccasionActions.tsx）。上の「見出しの右のボタン」の記述より、こちらが新しい。生徒は、どの幅でも「タイムテーブル」のカード 1 枚（同じ場所・同じ大きさ）。
 // 発表会の名前は、種別（企画／設計／試作／最終）から作る表示で、正式な名前は決まっていない（H-63 の決着まで）。
 
 // テンプレート参照は、書くときに http(s) だけを受けている（slots.ts）が、リンクにする前にもう一度確かめる。
@@ -69,30 +71,26 @@ export default async function AnnouncementDetailPage({ params }: { params: Promi
           </>
         }
         actions={
-          <>
-            <Link href={`/announcements/${occasion.id}/timetable`} className={buttonClassName("secondary")}>
-              タイムテーブル
-            </Link>
-            {isTeacher && (
-              <>
-                <Link href={`/announcements/${occasion.id}/edit`} className={buttonClassName("secondary")}>
-                  発表会編集
-                </Link>
-                <Link href={`/announcements/${occasion.id}/submissions`} className={buttonClassName("secondary")}>
-                  提出状況一覧
-                </Link>
-                <Link href={`/announcements/${occasion.id}/summary-booklet`} className={buttonClassName("secondary")}>
-                  概要集生成
-                </Link>
+          isTeacher && (
+            <>
+              <div className="hidden sm:block">
                 <PublishToggle occasionId={occasion.id} isPublished={occasion.isPublished} />
-              </>
-            )}
-          </>
+              </div>
+              <div className="flex items-center gap-2 sm:hidden">
+                <Link href={`/announcements/${occasion.id}/timetable`} className={buttonClassName("secondary", "whitespace-nowrap max-sm:px-3")}>
+                  タイムテーブル
+                </Link>
+                <OccasionMenu occasionId={occasion.id} isPublished={occasion.isPublished} />
+              </div>
+            </>
+          )
         }
       />
 
       <div className="mt-6 flex flex-col gap-6">
         {occasion.fiscalYear.isArchived && <InlineNotice tone="warning">この年度はアーカイブ済みです。</InlineNotice>}
+
+        <OccasionCards occasionId={occasion.id} isTeacher={isTeacher} />
 
         {slots && (
           <section>

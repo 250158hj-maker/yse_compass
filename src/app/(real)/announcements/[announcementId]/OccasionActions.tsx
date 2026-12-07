@@ -101,12 +101,12 @@ export function OccasionMenu({ occasionId, isPublished }: { occasionId: number; 
           aria-expanded={open}
           aria-controls={menuId}
           onClick={() => setOpen((v) => !v)}
-          className={buttonClassName("secondary", "whitespace-nowrap max-sm:px-3")}
+          className={buttonClassName("secondary", "whitespace-nowrap max-sm:px-3 max-[359px]:px-2 max-[359px]:text-xs")}
         >
           管理メニュー
           <span aria-hidden>▾</span>
         </button>
-        <ul id={menuId} hidden={!open} className="absolute right-0 z-10 mt-1 min-w-48 rounded-md border border-slate-200 bg-white py-1 shadow-lg">
+        <ul id={menuId} hidden={!open} className="absolute left-0 z-10 mt-1 min-w-48 rounded-md border border-slate-200 bg-white py-1 shadow-lg">
           {destinations
             .filter((d) => d.path !== "timetable")
             .map((d) => (

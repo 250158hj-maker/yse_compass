@@ -542,6 +542,20 @@ Sources:
 - why   : この 1 回は、2GB のまま（スワップなし・DB のコンテナを動かした状態で）ビルドできた。インスタンスを大きくするか、別の場所でビルドして運ぶかは、H-77 ① で決める。ただし、残りは 363MB で、起動中のアプリ（約 172MB。what の 176,472KB）を足したまま同じようにビルドできるとは言えないので、ビルドし直すときはアプリを止めてからにするのがよい（見立て）。④ の時点ではスワップがあったので、次にビルドするときは、前に `free -m` でスワップの有無を見て記録する（① と条件が違いうる）。`AUTH_URL` が要る、という結論は、F-26 の Docker の代用と同じになった（`localhost` が出た場所は違う：what のサインインの項）。理由（next-auth がどの値から URL を組むか）は調べていない
 - 決着  : **未決着。** サーバーの大きさ・HTTPS を受ける形・証明書は H-77 で、移行の担当と手順は P-6 ③ で決める。`AUTH_URL` を使うかは `design/08-architecture.md` 8-7-3
 
+### F-32  AWS の実機で、Docker をやめて直接入れた PostgreSQL 16 に切り替えると、手を入れずに立ち上がるか／再起動から使えるまで何秒か（H-77 ③④・P-6 ③ の材料。`pm/aws-server-drafts.md` の 2026-12-03 の形の、実機の 1 回目）
+
+- ref   : `open-questions.md` H-77 ③④・P-6 ③／`pm/aws-server-drafts.md` §3・§4・§6／`findings.md` F-24（ダンプの戻しの代用）・F-31（実機の 1 回目。DB は Docker の形）／`decisions.md` 2026-12-03（Docker をやめ、PostgreSQL を直接入れる方針は Issue #157 の同日のコメントで、決定行ではない）
+- steps : AWS の実機（蒲山・2026-12-07）。F-31 と同じ EC2（t3.small・Ubuntu 26.04.1 LTS・Node v24.23.0）。切り替える前は、DB が Docker の PostgreSQL 16（空に近い：`users` 2 行・移行の記録 6 件・ほかの表は 0 件）、unit は Docker に依存する形（`Requires=docker.service`・`ExecStartPre` で `docker compose up`）、nginx が動き、Caddy は入っているが止めていた。スワップは 2,047MB あった。① Docker の DB から `pg_dump -Fc`（権限 600）を取り、`pg_restore --list` で読めることを見た。② アプリと Docker の DB を止め、PostgreSQL 16 を PGDG から apt で入れた。③ アプリ用のユーザーと DB（UTF8）を作り、① のダンプを `pg_restore --exit-on-error` で戻した。④ unit を、Docker に依存せず `postgresql@16-main.service` に依存する形（`pm/aws-server-drafts.md` §3 の形・`node` は実際のパス）に書き換え、`systemd-analyze verify` を通して起動し直した。⑤ Caddy を `apt-get purge` で削除し、`nginx -t` と自動起動の設定を見た。⑥ OS の中から再起動し、立ち上がり方を見た（1 回目）。もう一度再起動し、自分の PC の PowerShell から、公開のホスト名の `/api/health/db` を 2 秒ごとに呼んで、応答が途切れてから `{"status":"ok"}` が戻るまでを測った（2 回目）
+- what  : **直接入れた PostgreSQL 16 に切り替えられた。再起動のあとは手を入れずに全部が立ち上がり、外から使えるまで 22 秒だった（1 回）。**
+  - **ダンプと戻し**：ダンプの目次は 172 行・ファイルは 53,674 バイト。戻しは終了コード 0 で、`users` 2・移行の記録 6 が元と一致した。`listen_addresses` は `localhost`。ただし、元がほぼ空なので、画像・概要・利用者の行の中身までは比べていない（F-24 の比べ方は使っていない）
+  - **unit**：`systemd-analyze verify` が警告なしで通り、起動して `/api/health/db` が `{"status":"ok"}` を返した。`systemctl show` の `Requires`・`After` に `docker` は出なかった
+  - **Caddy の削除**：`apt-get purge` が成功し、`nginx -t` は通り、`nginx`・`postgresql`・`yse-compass` は `enabled`。80 番と 443 番は待ち受けたまま
+  - **再起動（1 回目）**：`pg_lsclusters` は `16 main 5432 online`、`postgresql`・`yse-compass`・`nginx` はすべて `active`。手を入れていない
+  - **再起動（2 回目）**：外から（Cloudflare のプロキシ越し）の `/api/health/db` が、応答が途切れてから `{"status":"ok"}` に戻るまで **22 秒**。途切れの検出は、シャットダウンの途中を含みうる（起動の開始からの時間ではない）。この回の立ち上がり方（`pg_lsclusters` など）は見ていない
+- why   : 直接入れる形は、Docker の層が要らず、unit が単純になる一方、PostgreSQL の版と更新を自分たちで持つ。Docker の形は、開発環境とそろうが、起動の順（`docker.service`・`compose up`）に依存する。この回は、どちらが良いかではなく、**直接入れる形が実機で動くか**の 1 回目で、動いた。22 秒は、Docker の形で測った値がない（F-31 は起動にかかる時間を確かめていない）ので、比べられない。1 回で、外から・Cloudflare 越しの値なので、H-77 の根拠に使うなら、繰り返しと、中からの値が要る
+- 確かめていないこと：S3 へのバックアップと戻し（この EC2 には IAM のロールが付いておらず〔メタデータの `iam/info` が 404〕、バケットを作る権限が蒲山に無いため、先へ進めなかった。AWS CLI の導入の結果は控えていない）／画面からのサインイン（切り替えたあと。`/api/health/db` までしか見ていない）／学校の PC からの疎通／ビルド（今回はしていない）／PostgreSQL の細かい版と、更新の方法／2 回目の再起動のあとの `pg_lsclusters` など／戻したダンプが空に近い DB のものだった点（中身の比較はしていない）／止めた Docker の DB のボリュームは残してある（片づけていない）／同じ条件の繰り返し（どれも 1 回）
+- 決着  : **未決着。** AWS で PostgreSQL を直接入れるか、起動と停止の担当、バックアップの置き場所は H-77・P-6 ③・G-2 で決める。S3 のバケットと IAM のロールを誰が作るかは、決まっていない（権限は `hearing.md` §24 のとおり Cheers に無い範囲がある）
+
 ### 引き継ぎ予定（着手前スパイクの検証メモ・未決着）
 
 水戸の検証スパイク（別リポジトリ・使い捨て）が持っていた検証メモ。**新しく実装する中で再び当たったら、F-xx として起こし直す。**

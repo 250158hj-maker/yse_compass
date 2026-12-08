@@ -230,15 +230,21 @@ export function CommentSection({ teamId, occasionId, data }: { teamId: number; o
               )}
 
               {comment.canReply && replyingId === comment.id && (
-                <div className="ml-11 mt-3 flex gap-2">
+                <form
+                  className="ml-11 mt-3 flex gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    reply(comment.id);
+                  }}
+                >
                   <label htmlFor={`reply-${comment.id}`} className="sr-only">
                     返信を入力
                   </label>
                   <input id={`reply-${comment.id}`} className={fieldClassName} placeholder="返信を入力" value={replyDraft} onChange={(e) => setReplyDraft(e.target.value)} />
-                  <Button variant="primary" onClick={() => reply(comment.id)} disabled={!replyDraft.trim() || pending}>
+                  <Button type="submit" variant="primary" disabled={!replyDraft.trim() || pending}>
                     送信
                   </Button>
-                </div>
+                </form>
               )}
             </Card>
           ))}

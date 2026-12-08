@@ -17,6 +17,7 @@ import {
   type CoreFieldKey,
 } from "@/lib/summary-fields";
 import { PAGE_H, PAGE_W, SummaryPaper, type PlacedImage } from "./SummaryPaper";
+import { useLeaveGuard } from "./use-leave-guard";
 import { useSummaryAction } from "./use-summary-action";
 
 export type SummaryInitial = Record<CoreFieldKey, string> & {
@@ -103,12 +104,19 @@ export function SummaryForm({
   };
   const toKeep = (list: PlacedImage[]) => list.map(({ keep, x, y, width, height }) => ({ keep, x, y, width, height }));
 
+  // 最後に保存した内容との違いがあるときは、画面を離れる前に確かめる。保存の間に打った分も、違いとして残る。
+  const snapshot = (input: typeof baseInput, list: PlacedImage[]) => JSON.stringify([input, toKeep(list)]);
+  const [savedSnapshot, setSavedSnapshot] = useState(() => snapshot(baseInput, initialImages));
+  useLeaveGuard(snapshot(baseInput, images) !== savedSnapshot);
+
   // 画像の足し・保存の間は、次の操作を止める。保存は画像の一覧をまるごと入れ替えるので、古い一覧で重ねて保存すると、足した画像が消える。
   const locked = pending || imageBusy;
 
   // 保存の結果の画像（並びの番号・位置・大きさ）で、手元の一覧を置き換える。番号は、次の保存で keep に指す値になる。
   function applySaved(saved: { displayOrder: number; x: number; y: number; width: number; height: number }[]) {
-    setImages(saved.map(({ displayOrder, x, y, width, height }) => ({ keep: displayOrder, x, y, width, height })));
+    const next = saved.map(({ displayOrder, x, y, width, height }) => ({ keep: displayOrder, x, y, width, height }));
+    setImages(next);
+    setSavedSnapshot(snapshot(baseInput, next));
   }
 
   function chooseFile() {

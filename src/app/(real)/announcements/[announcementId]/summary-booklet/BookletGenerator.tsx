@@ -11,6 +11,7 @@ import { SectionHeading } from "@/components/ui/SectionHeading";
 import { generateSummaryBookletAction } from "@/lib/actions/summary-booklet";
 import { bookletErrorMessage } from "@/lib/booklet-messages";
 import type { BookletPlan, BookletPlanItem } from "@/lib/data/summary-booklet";
+import { UNREACHABLE_MESSAGE, callAction } from "@/lib/call-action";
 
 type Result = BookletPlan & { url: string; fileName: string; pageCount: number };
 
@@ -34,7 +35,11 @@ export function BookletGenerator({ occasionId, plan }: { occasionId: number; pla
   function generate(skipConfirmed: boolean) {
     setError(null);
     startTransition(async () => {
-      const res = await generateSummaryBookletAction(occasionId, { skipConfirmed });
+      const res = await callAction(() => generateSummaryBookletAction(occasionId, { skipConfirmed }));
+      if (!res) {
+        setError(UNREACHABLE_MESSAGE);
+        return;
+      }
       if (!res.ok) {
         setResult(null);
         setError(bookletErrorMessage(res.code));

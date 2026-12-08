@@ -10,6 +10,7 @@ import { InlineNotice } from "@/components/ui/InlineNotice";
 import { addMaterialSlotAction, deleteMaterialSlotAction, updateMaterialSlotAction, type SlotActionResult } from "@/lib/actions/slots";
 import { fromJstInputValue, toJstInputValue } from "@/lib/jst-datetime";
 import { slotErrorMessage } from "@/lib/slot-messages";
+import { UNREACHABLE_MESSAGE, callAction } from "@/lib/call-action";
 
 export type SlotView = {
   id: number;
@@ -36,7 +37,12 @@ export function SlotEditor({ occasionId, slot, onAdded }: { occasionId: number; 
 
   function run<T>(action: () => Promise<SlotActionResult<T>>, doneText: string, after?: () => void) {
     startTransition(async () => {
-      const result = await action();
+      const result = await callAction(action);
+      if (!result) {
+        setDone(null);
+        setError(UNREACHABLE_MESSAGE);
+        return;
+      }
       if (!result.ok) {
         setDone(null);
         setError(slotErrorMessage(result.code));

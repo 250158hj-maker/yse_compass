@@ -7,6 +7,7 @@ import { FormField, fieldClassName } from "@/components/ui/FormField";
 import { InlineNotice } from "@/components/ui/InlineNotice";
 import { updateOccasionDateAction } from "@/lib/actions/slots";
 import { slotErrorMessage } from "@/lib/slot-messages";
+import { UNREACHABLE_MESSAGE, callAction } from "@/lib/call-action";
 
 // 開催日の編集（SC-05）。"YYYY-MM-DD" の文字列で保存する（関数の受け取り方）。空にすると未定に戻る。値の確かめは関数が行う。
 export function OccasionDateForm({ occasionId, initial }: { occasionId: number; initial: string }) {
@@ -18,7 +19,12 @@ export function OccasionDateForm({ occasionId, initial }: { occasionId: number; 
 
   function save() {
     startTransition(async () => {
-      const result = await updateOccasionDateAction(occasionId, value === "" ? null : value);
+      const result = await callAction(() => updateOccasionDateAction(occasionId, value === "" ? null : value));
+      if (!result) {
+        setDone(false);
+        setError(UNREACHABLE_MESSAGE);
+        return;
+      }
       if (!result.ok) {
         setDone(false);
         setError(slotErrorMessage(result.code));

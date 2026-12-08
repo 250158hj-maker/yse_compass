@@ -102,7 +102,7 @@ export default async function SubmitPage({ params }: { params: Promise<{ announc
                 // テンプレート参照は、書くときに http(s) だけを受けている（slots.ts）が、リンクにする前にもう一度確かめる。
                 templateUrl: s.templateUrl && isValidUrl(s.templateUrl) ? s.templateUrl : null,
                 submission: s.submission
-                  ? { url: s.submission.url, firstSubmittedText: formatDateTime(s.submission.firstSubmittedAt.toISOString()), isLate: s.submission.isLate }
+                  ? { url: s.submission.url, openUrl: isValidUrl(s.submission.url) ? s.submission.url : null, firstSubmittedText: formatDateTime(s.submission.firstSubmittedAt.toISOString()), isLate: s.submission.isLate }
                   : null,
                 warnLate: s.warnLate,
               }}

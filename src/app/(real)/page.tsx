@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TimetablePoller } from "@/app/(real)/announcements/[announcementId]/timetable/TimetablePoller";
 import { Badge, LateBadge, PhaseBadge, StatusBadge } from "@/components/ui/Badge";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { buttonClassName } from "@/components/ui/Button";
@@ -32,6 +33,9 @@ import { isValidUrl } from "@/lib/url";
 //   - 直近の発表会への導線：「直近」の決め方が資料に無い。発表会一覧（SC-03）への導線で代える。
 //   - 先生の「タイムテーブルを見る」（SC-07）と、公開・アーカイブ操作への直接の導線：行き先の画面が本実装に置き換わるたびに、その PR で足す。
 //   - 発表会の状態（締切後など）によるボタンの無効化：04 が決めていない。
+
+// 「いま発表中のチーム」を、読み込み直さなくても追えるようにする（方式はポーリング：decisions.md 2026-09-04）。間隔は SC-07 の暫定値と同じ。
+const POLL_INTERVAL_MS = 15_000;
 
 function OccasionCardHeader({ kind, eventDate }: { kind: string; eventDate: Date | null }) {
   return (
@@ -94,6 +98,7 @@ export default async function HomePage() {
 
   return (
     <div className="mx-auto max-w-6xl">
+      <TimetablePoller intervalMs={POLL_INTERVAL_MS} />
       {header}
 
       {nowPresenting.length > 0 && (

@@ -71,7 +71,8 @@ export function OccasionCards({ occasionId, isTeacher }: { occasionId: number; i
 export function OccasionNarrowActions({ occasionId, isPublished }: { occasionId: number; isPublished: boolean }) {
   const timetable = destinations.find((d) => d.path === "timetable")!;
   return (
-    <div className="flex items-center gap-2 sm:hidden">
+    // 公開の切り替えに失敗した文は、ボタンの下の段に折り返して出す。
+    <div className="flex flex-wrap items-center gap-2 sm:hidden">
       <Link href={`/announcements/${occasionId}/${timetable.path}`} className={narrowButtonClassName}>
         {timetable.label}
       </Link>
@@ -104,6 +105,10 @@ function OccasionMenu({ occasionId, isPublished }: { occasionId: number; isPubli
       <div
         ref={rootRef}
         className="relative"
+        // Tab などでフォーカスがメニューの外の部品に移ったら閉じる。移り先が無いとき（Safari のクリックなど）は閉じない。
+        onBlur={(e) => {
+          if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+        }}
         onKeyDown={(e) => {
           if (e.key === "Escape" && open) {
             setOpen(false);
@@ -149,7 +154,7 @@ function OccasionMenu({ occasionId, isPublished }: { occasionId: number; isPubli
           </li>
         </ul>
       </div>
-      {publish.notice}
+      {publish.notice && <div className="w-full">{publish.notice}</div>}
       {publish.dialog}
     </>
   );

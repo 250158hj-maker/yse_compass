@@ -69,13 +69,9 @@ export default async function AnnouncementDetailPage({ params }: { params: Promi
             <Badge tone={occasion.isPublished ? "emerald" : "slate"}>{occasion.isPublished ? "公開中" : "非公開"}</Badge>
           </>
         }
-        actions={
-          isTeacher && (
-            <div className="hidden sm:block">
-              <PublishToggle occasionId={occasion.id} isPublished={occasion.isPublished} />
-            </div>
-          )
-        }
+        actions={isTeacher && <PublishToggle occasionId={occasion.id} isPublished={occasion.isPublished} />}
+        // 狭い幅の公開・公開解除は管理メニューにあるので、見出しの右の場所ごと隠す（余白を残さない）。
+        actionsClassName="max-sm:hidden"
       />
 
       <div className="mt-6 flex flex-col gap-6">

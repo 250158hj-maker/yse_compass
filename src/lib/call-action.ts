@@ -8,3 +8,10 @@ export async function callAction<T>(action: () => Promise<T>): Promise<T | null>
     return null;
   }
 }
+
+// 通信できないまま router.refresh() を呼ぶと、Next.js はページ全体の再読み込みに切り替え、画面がブラウザのエラー表示になる。
+// サーバーに届くことを確かめてから読み込み直す。
+export async function refreshIfReachable(refresh: () => void): Promise<void> {
+  const response = await fetch("/api/health/db", { cache: "no-store" }).catch(() => null);
+  if (response?.ok) refresh();
+}

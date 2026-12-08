@@ -14,6 +14,7 @@ import { commentErrorMessage } from "@/lib/comment-messages";
 import type { listPresentationComments } from "@/lib/data/comments";
 import { formatDateTime } from "@/lib/format";
 import { CommentLikeButton } from "./LikeButtons";
+import { UNREACHABLE_MESSAGE, callAction } from "@/lib/call-action";
 
 type Data = Awaited<ReturnType<typeof listPresentationComments>>;
 type CommentItem = Data["comments"][number];
@@ -36,7 +37,11 @@ export function CommentSection({ teamId, occasionId, data }: { teamId: number; o
 
   function run(action: () => Promise<CommentActionResult<unknown>>, onSuccess?: () => void) {
     startTransition(async () => {
-      const result = await action();
+      const result = await callAction(action);
+      if (!result) {
+        setError(UNREACHABLE_MESSAGE);
+        return;
+      }
       if (!result.ok) {
         setError(commentErrorMessage(result.code));
         return;

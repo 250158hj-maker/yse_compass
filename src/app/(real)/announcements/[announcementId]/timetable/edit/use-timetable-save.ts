@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { setDisplayOrdersAction, type TimetableActionResult } from "@/lib/actions/timetable";
 import type { DisplayOrderUpdate } from "@/lib/data/timetable";
 import { timetableErrorMessage } from "@/lib/timetable-messages";
+import { UNREACHABLE_MESSAGE, callAction } from "@/lib/call-action";
 
 // 04 の SC-08：サーバーが並び替えの保存を拒否したときの文言（「発表中」が設定されている間は、並び替えを保存できない）。
 const LOCKED_MESSAGE = "発表中のため、並び替えを保存できませんでした。当日の入れ替えは「当日進行」の画面で行ってください。";
@@ -17,7 +18,12 @@ export function useTimetableSave(occasionId: number) {
 
   function save(updates: DisplayOrderUpdate[], onSuccess: () => void, onFailure: () => void) {
     startTransition(async () => {
-      const result: TimetableActionResult<unknown> = await setDisplayOrdersAction(occasionId, updates);
+      const result: TimetableActionResult<unknown> | null = await callAction(() => setDisplayOrdersAction(occasionId, updates));
+      if (!result) {
+        setError(UNREACHABLE_MESSAGE);
+        onFailure();
+        return;
+      }
       if (!result.ok) {
         setError(result.code === "presentation_locked" ? LOCKED_MESSAGE : timetableErrorMessage(result.code));
         onFailure();

@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { InlineNotice } from "@/components/ui/InlineNotice";
 import { setOccasionPublishedAction } from "@/lib/actions/slots";
 import { slotErrorMessage } from "@/lib/slot-messages";
+import { UNREACHABLE_MESSAGE, callAction } from "@/lib/call-action";
 
 // 発表会の公開・公開解除（先生）。先生の明示操作で、確認のダイアログを経由する（ConfirmDialog の注記のとおり）。
 // 切り替えは Server Action に任せ、成功したら画面を読み込み直す。画面では公開の可否を判定しない。
@@ -18,7 +19,11 @@ export function PublishToggle({ occasionId, isPublished }: { occasionId: number;
 
   function toggle() {
     startTransition(async () => {
-      const result = await setOccasionPublishedAction(occasionId, !isPublished);
+      const result = await callAction(() => setOccasionPublishedAction(occasionId, !isPublished));
+      if (!result) {
+        setError(UNREACHABLE_MESSAGE);
+        return;
+      }
       if (!result.ok) {
         setError(slotErrorMessage(result.code));
         return;

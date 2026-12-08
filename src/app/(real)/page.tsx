@@ -116,7 +116,7 @@ export default async function HomePage() {
 
       {own?.kind === "unlinked" && (
         <div className="mt-6 flex flex-col gap-3">
-          <InlineNotice tone="info">まだチームに結びついていません。先生に、結びつけを依頼してください。</InlineNotice>
+          <InlineNotice tone="info">あなたのアカウントは、まだチームのメンバーと結びついていません。結びつけの作業が終わると、ここに自チームが表示されます。</InlineNotice>
           <Link href="/announcements" className="text-sm font-medium text-brand-600 hover:underline">
             発表会一覧へ
           </Link>

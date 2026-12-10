@@ -1,9 +1,17 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { MAX_COMMENT_LENGTH } from "@/lib/data/comments";
-import { MAX_EXTRA_SECTIONS } from "@/lib/data/summaries";
-import { EVENT_KINDS as REAL_EVENT_KINDS } from "@/lib/data/years";
+import { PrismaPg } from "@prisma/adapter-pg";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PrismaClient } from "@/generated/prisma/client";
+import { deleteComment, editComment, MAX_COMMENT_LENGTH, postComment, setCommentLike, setPresentationLike } from "@/lib/data/comments";
+import { addMaterialSlot, setOccasionPublished, updateMaterialSlot, updateOccasionDate } from "@/lib/data/slots";
+import { submitMaterial } from "@/lib/data/submissions";
+import { MAX_EXTRA_SECTIONS, saveSummary } from "@/lib/data/summaries";
+import { addMember, createTeam } from "@/lib/data/teams";
+import { setDisplayOrders } from "@/lib/data/timetable";
+import { EVENT_KINDS as REAL_EVENT_KINDS, setupFiscalYear, type Actor } from "@/lib/data/years";
+import { describeDb } from "@/test/describe-db";
 import { MAX_SUMMARY_IMAGES } from "@/lib/summary-image-rules";
 import { isValidUrl } from "@/lib/url";
 import {
@@ -16,6 +24,7 @@ import {
   SNAPSHOT_AT,
   STANDARD_SLOTS,
 } from "../../scripts/fake-data/plan.mjs";
+import { loadImageMaker, writePlan } from "../../scripts/seed-fake.mjs";
 
 // 架空のデータの計画（scripts/fake-data/plan.mjs）を、DB を使わずに確かめる。
 // 計画は、データ操作層（検証・認可）を通さずに pg で直接入れるので、画面の決まりに反しない値であることは、ここで守る。
@@ -531,3 +540,204 @@ describe("画面から入らない値と、設定による違い", () => {
     expect(() => buildPlan({ membersMin: 1, membersMax: 1, studentEmail: "student@example.invalid" })).toThrow("2 人以上");
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// DB を使う部分。各テストはトランザクションの中で動かし、最後に取り消す（comments.test.ts と同じ流儀）。
+
+type Db = Parameters<typeof createTeam>[0] &
+  Parameters<typeof setupFiscalYear>[0] &
+  Parameters<typeof addMaterialSlot>[0] &
+  Parameters<typeof submitMaterial>[0] &
+  Parameters<typeof saveSummary>[0] &
+  Parameters<typeof setDisplayOrders>[0] &
+  Parameters<typeof postComment>[0] &
+  Pick<PrismaClient, "user" | "teamMember" | "team" | "presentation" | "eventOccasion" | "materialSlot" | "schoolClass" | "$transaction">;
+
+class Rollback extends Error {}
+
+let prisma: PrismaClient;
+
+beforeAll(() => {
+  if (!process.env.DATABASE_URL) return;
+  prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 10 }) });
+});
+
+afterAll(async () => {
+  await prisma?.$disconnect();
+});
+
+// 呼び出しが数百回になるので、対話的なトランザクションの待ち時間の上限（既定 5 秒）を広げる。
+async function inTransaction(fn: (db: Db) => Promise<void>) {
+  try {
+    await prisma.$transaction(
+      async (tx) => {
+        await fn(tx as unknown as Db);
+        throw new Rollback();
+      },
+      { timeout: 120_000, maxWait: 20_000 },
+    );
+  } catch (e) {
+    if (!(e instanceof Rollback)) throw e;
+  }
+}
+
+const TABLES = Object.keys(planCounts(plan));
+
+describeDb("計画を、データ操作層の関数に通す（検証・認可を通っても同じ値が入る）", () => {
+  it(
+    "年度の開始から、チーム・提出・概要・発表順・コメント・いいねまで、すべて成功し、行数が計画と同じ",
+    async () => {
+      const small = buildPlan({ year: 9891, classNames: ["IG21", "AI21"], teamsPerClass: 2, membersMin: 2, membersMax: 3 });
+      await inTransaction(async (db) => {
+        const count = async () => {
+          const rows: Record<string, number> = {};
+          for (const table of TABLES) {
+            const [{ n }] = await (db as unknown as PrismaClient).$queryRawUnsafe<{ n: bigint }[]>(`SELECT count(*) AS n FROM ${table}`);
+            rows[table] = Number(n);
+          }
+          return rows;
+        };
+        const before = await count();
+
+        // 先生（運用の開始時に SQL で入れる行）。操作する先生は、計画の最初の先生。
+        const userId = new Map<string, number>();
+        for (const t of small.teachers) userId.set(t.key, (await db.user.create({ data: { email: t.email, name: t.name, role: "teacher" } })).id);
+        const teacher: Actor = { userId: String(userId.get(small.teachers[0].key)), role: "teacher" };
+
+        // 年度の開始：本物の setupFiscalYear が作る発表会・資料枠が、計画の定番の枠と同じ。
+        const { id: fiscalYearId } = await setupFiscalYear(db, teacher, { year: small.year.year, classNames: small.classes.map((c) => c.name) });
+        const occasions = await db.eventOccasion.findMany({ where: { fiscalYearId }, orderBy: { id: "asc" }, select: { id: true, kind: true, materialSlots: { orderBy: { id: "asc" }, select: { id: true, slotType: true, isRequired: true, deadline: true } } } });
+        expect(occasions.map((o) => o.kind)).toEqual(small.occasions.map((o) => o.kind));
+        for (const o of occasions) {
+          expect(o.materialSlots.map((s) => ({ slotType: s.slotType, isRequired: s.isRequired }))).toEqual(STANDARD_SLOTS);
+          expect(o.materialSlots.every((s) => s.deadline === null)).toBe(true);
+        }
+        const occasionId = new Map(small.occasions.map((o, i) => [o.key, occasions[i].id]));
+        const slotId = new Map<string, number>();
+
+        // 先生が発表会を整える。
+        for (const o of small.occasions) {
+          if (o.eventDate) await updateOccasionDate(db, teacher, occasionId.get(o.key)!, o.eventDate);
+          if (o.isPublished) await setOccasionPublished(db, teacher, occasionId.get(o.key)!, true);
+        }
+        for (const s of small.slots) {
+          const standard = occasions.find((o) => o.id === occasionId.get(s.occasionKey))!.materialSlots.find((x) => x.slotType === s.slotType);
+          if (standard) {
+            slotId.set(s.key, standard.id);
+            if (s.deadline) await updateMaterialSlot(db, teacher, standard.id, { deadline: new Date(s.deadline) });
+          } else {
+            const added = await addMaterialSlot(db, teacher, occasionId.get(s.occasionKey)!, { slotType: s.slotType, isRequired: s.isRequired, deadline: s.deadline ? new Date(s.deadline) : null, templateUrl: s.templateUrl });
+            slotId.set(s.key, added.id);
+          }
+        }
+
+        // チームとメンバー。リーダーは作成と同時に指定する。
+        const classRows = await db.schoolClass.findMany({ where: { fiscalYearId } });
+        const teamId = new Map<string, number>();
+        const memberId = new Map<string, number>();
+        for (const t of small.teams) {
+          const classId = classRows.find((c) => c.name === t.className)!.id;
+          const created = await createTeam(db, teacher, { classId, name: t.name, workTitle: t.workTitle, members: t.members.map((m) => m.name), leaderIndex: t.members.findIndex((m) => m.key === t.leaderKey) });
+          teamId.set(t.key, created.id);
+          created.members.forEach((m, i) => memberId.set(t.members[i].key, m.id));
+          expect(created.leaderMemberId).toBe(memberId.get(t.leaderKey));
+        }
+        const added = await addMember(db, teacher, teamId.get(small.addedMember.teamKey)!, small.addedMember.name);
+        expect(added.name).toBe(small.addedMember.name);
+
+        // 生徒のサインイン（users の行）と、結びつけ。
+        for (const u of small.users.filter((x) => x.role === "student")) userId.set(u.key, (await db.user.create({ data: { email: u.email, name: u.name, role: "student" } })).id);
+        for (const t of small.teams) for (const m of t.members) if (m.linked) await db.teamMember.update({ where: { id: memberId.get(m.key)! }, data: { userId: userId.get(m.userKey!)! } });
+        const studentOf = (teamKey: string): Actor => {
+          const member = teamOf2(small, teamKey).members.find((m) => m.linked)!;
+          return { userId: String(userId.get(member.userKey!)), role: "student" };
+        };
+
+        // 提出：初回の日時で出し、差し替えがあれば最後の日時で出し直す。遅延の判定が、計画の日時と合う。
+        for (const s of small.submissions) {
+          const deadline = small.slots.find((x) => x.key === s.slotKey)!.deadline;
+          const first = await submitMaterial(db, studentOf(s.teamKey), teamId.get(s.teamKey)!, slotId.get(s.slotKey)!, s.url, new Date(s.firstSubmittedAt));
+          expect(first.isLate).toBe(deadline !== null && at(s.firstSubmittedAt) > at(deadline));
+          if (s.lastSubmittedAt !== s.firstSubmittedAt) {
+            const again = await submitMaterial(db, studentOf(s.teamKey), teamId.get(s.teamKey)!, slotId.get(s.slotKey)!, s.url, new Date(s.lastSubmittedAt));
+            expect(again.firstSubmittedAt.getTime()).toBe(at(s.firstSubmittedAt));
+          }
+        }
+
+        // 概要：画像つきで保存する（JPEG を取り込み、位置と大きさが範囲の中であることも通る）。
+        const makeImage = await loadImageMaker();
+        expect(makeImage).not.toBeNull();
+        for (const s of small.summaries) {
+          const images = await Promise.all(s.images.map(async (img) => ({ data: new Uint8Array(await makeImage!(img)), x: img.x, y: img.y, width: img.width, height: img.height })));
+          const input = { introduction: s.introduction, workOverview: s.workOverview, techStack: s.techStack, closing: s.closing, extraSections: s.extraSections, ...(images.length > 0 ? { images } : {}) };
+          const saved = await saveSummary(db, studentOf(s.teamKey), teamId.get(s.teamKey)!, occasionId.get(s.occasionKey)!, input, new Date(s.firstSubmittedAt));
+          expect(saved.images).toHaveLength(s.images.length);
+          if (s.lastSubmittedAt !== s.firstSubmittedAt) await saveSummary(db, studentOf(s.teamKey), teamId.get(s.teamKey)!, occasionId.get(s.occasionKey)!, input, new Date(s.lastSubmittedAt));
+        }
+
+        // 発表順（設計）。
+        const presentations = await db.presentation.findMany({ where: { team: { class: { fiscalYearId } } }, select: { id: true, teamId: true, eventOccasionId: true } });
+        const presentationId = new Map(small.presentations.map((p) => [`${p.teamKey}/${p.occasionKey}`, presentations.find((x) => x.teamId === teamId.get(p.teamKey) && x.eventOccasionId === occasionId.get(p.occasionKey))!.id]));
+        const orders = small.presentations.filter((p) => p.displayOrder !== null).map((p) => ({ presentationId: presentationId.get(`${p.teamKey}/${p.occasionKey}`)!, displayOrder: p.displayOrder }));
+        await setDisplayOrders(db, teacher, occasionId.get("occ-設計")!, orders);
+
+        // コメント（返信を含む）と、いいね。そのあとで、編集と削除。
+        const actorOf = (key: string): Actor => ({ userId: String(userId.get(key)), role: small.users.find((u) => u.key === key)!.role });
+        const commentId = new Map<string, number>();
+        for (const c of small.comments) {
+          const posted = await postComment(db, actorOf(c.userKey), teamId.get(c.teamKey)!, occasionId.get(c.occasionKey)!, c.body, c.parentKey ? commentId.get(c.parentKey) : null);
+          commentId.set(c.key, posted.id);
+        }
+        for (const l of small.presentationLikes) await setPresentationLike(db, actorOf(l.userKey), teamId.get(l.teamKey)!, occasionId.get(l.occasionKey)!, true);
+        for (const l of small.commentLikes) await setCommentLike(db, actorOf(l.userKey), commentId.get(l.commentKey)!, true);
+        for (const c of small.comments) {
+          if (c.editedAt) await editComment(db, actorOf(c.userKey), commentId.get(c.key)!, c.body);
+          if (c.isDeleted) await deleteComment(db, actorOf(c.userKey), commentId.get(c.key)!);
+        }
+
+        // 行数が、計画の見積りと同じ（開始前からの増え方で見る）。
+        const after = await count();
+        const expected = planCounts(small);
+        for (const table of TABLES) expect(after[table] - before[table], table).toBe(expected[table as keyof typeof expected]);
+      });
+    },
+    120_000,
+  );
+
+  it(
+    "pg で直接書く writePlan が、既定の量でも、CHECK・一意・外部キーに当たらず、行数が計画と同じ",
+    async () => {
+      const full = buildPlan({ year: 9892 });
+      const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+      await client.connect();
+      try {
+        // 同時に走る別のテストの確定が、数え直しに混ざらないよう、スナップショットを固定する。
+        await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
+        const count = async () => {
+          const rows: Record<string, number> = {};
+          for (const table of TABLES) rows[table] = Number((await client.query(`SELECT count(*) AS n FROM ${table}`)).rows[0].n);
+          return rows;
+        };
+        const before = await count();
+        await writePlan(client, full, await loadImageMaker());
+        const after = await count();
+        const expected = planCounts(full);
+        for (const table of TABLES) expect(after[table] - before[table], table).toBe(expected[table as keyof typeof expected]);
+        // リーダーはそのチームのメンバー（複合外部キーが通っている）。
+        const { rows } = await client.query(
+          `SELECT count(*) AS n FROM teams t JOIN classes c ON c.id = t.class_id JOIN fiscal_years f ON f.id = c.fiscal_year_id
+           WHERE f.year = 9892 AND t.leader_member_id IS NOT NULL`,
+        );
+        expect(Number(rows[0].n)).toBe(20);
+      } finally {
+        await client.query("ROLLBACK");
+        await client.end();
+      }
+    },
+    120_000,
+  );
+});
+
+function teamOf2(p: ReturnType<typeof buildPlan>, key: string) {
+  return p.teams.find((t) => t.key === key)!;
+}

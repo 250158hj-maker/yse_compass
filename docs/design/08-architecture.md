@@ -202,6 +202,12 @@ pnpm dev
 - `pnpm install` の `postinstall` で `prisma generate` が走る（初回 clone・lockfile 更新時）。**`schema.prisma` の変更だけを pull したとき（`node_modules` は変わらない）は `postinstall` が走らないため、`pnpm exec prisma generate` を手で実行すること**。**pull でマイグレーション（`prisma/migrations/`）が増えたときは、`pnpm exec prisma migrate deploy` で手元の DB に適用すること**
 - `pnpm exec prisma migrate deploy` は既存のマイグレーション（`prisma/migrations/`）をそのまま適用する。**新しいマイグレーションを作る（`migrate dev`）ときは、DEFERRABLE な一意制約（`presentations`）を `DROP INDEX` しようとして失敗しないか確認すること**（`docs/design/06-data.md` 6-7・`prisma/schema.prisma` の `Presentation` モデルのコメント参照）
 
+### 架空のデータ
+
+- **`pnpm db:fake`** は、開発用とは別の DB（既定は `<DB 名>_fake`。`FAKE_DATABASE_URL` で変えられる）に、本物に形を似せた架空のデータ（20 チームほど）を入れる。DB がすでにあれば何も消さずに止まり、`pnpm db:fake --recreate` で作り直す。**手で入れたデータがある開発用の DB には書かない。**
+- **`pnpm dev:fake`** は、その DB に繋いで `pnpm dev` を起こす（`.env` は書き換えない）。**DB を切り替えたら、必ずサインアウトしてからサインインし直す**（ロールとユーザー ID はサインインの時にだけ決まる）。
+- 実在の名簿は入れない（`../decisions.md` 2026-12-07）。中身と量の変数は `scripts/fake-data/plan.mjs`・`scripts/seed-fake.mjs` の冒頭のコメントにあり、ここには書き写さない。**本番では、seed も架空のデータも使わない**（先生の登録は運用開始時に SQL で入れる）。
+
 ### 既存環境からの移行（2026-09-04 の変更に伴い 1 回だけ必要）
 
 **アプリを Docker で動かしていた期間があるため、旧構成の残骸が 3 つ残る。** いずれも実機で確認済み。

@@ -4,9 +4,10 @@ import { useId, useRef, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { FormField, fieldClassName } from "@/components/ui/FormField";
 import { InlineNotice } from "@/components/ui/InlineNotice";
-import { addMemberAction, renameMemberAction, setLeaderAction, updateTeamAction } from "@/lib/actions/teams";
+import { addMemberAction, linkMemberAction, renameMemberAction, setLeaderAction, unlinkMemberAction, updateTeamAction } from "@/lib/actions/teams";
 import { useTeamAction } from "../use-team-action";
 
 type Team = {
@@ -14,19 +15,22 @@ type Team = {
   name: string;
   workTitle: string;
   leaderMemberId: number | null;
-  members: { id: number; name: string }[];
+  members: Member[];
 };
+
+type Member = { id: number; name: string; accountEmail: string | null };
+type Candidate = { id: number; name: string; email: string };
 
 // 先生の編集。削除と他チームへの移動は作らない（H-41）。誤りは氏名の編集で直す。
 // モックの 2 列の枠に合わせて、チーム情報（左の列）とメンバー（右の列）を別の部品にしてある。
-export function MembersEditor({ team }: { team: Team }) {
+export function MembersEditor({ team, candidates }: { team: Team; candidates: Candidate[] }) {
   return (
     <Card>
       <h2 className="mb-3 text-lg font-semibold text-slate-900">メンバー</h2>
       {team.leaderMemberId === null && <InlineNotice tone="warning">リーダーが決まっていません。下で指定してください。</InlineNotice>}
       <ul className="mt-3 space-y-2">
         {team.members.map((m) => (
-          <MemberRow key={m.id} member={m} teamId={team.id} isLeader={m.id === team.leaderMemberId} />
+          <MemberRow key={m.id} member={m} teamId={team.id} isLeader={m.id === team.leaderMemberId} candidates={candidates} />
         ))}
       </ul>
       <AddMemberForm teamId={team.id} />
@@ -69,13 +73,16 @@ export function TeamInfoForm({ team }: { team: Team }) {
   );
 }
 
-// 1 行 = 氏名と印だけ。右端の三本線を押すと、行の下に「名前を変える」「リーダーにする」が開く（押すと ✕ に変わる）。
+// 1 行 = 氏名と印、下にアカウントの結びつけの状態。右端の三本線を押すと、行の下に操作が開く（押すと ✕ に変わる）。
 // 氏名を直すときだけ、その行が入力欄に変わる。書き換えて保存していない間は「未保存」の印を出す。
-function MemberRow({ member, teamId, isLeader }: { member: { id: number; name: string }; teamId: number; isLeader: boolean }) {
+function MemberRow({ member, teamId, isLeader, candidates }: { member: Member; teamId: number; isLeader: boolean; candidates: Candidate[] }) {
   const { run, pending, error } = useTeamAction();
   const [name, setName] = useState(member.name);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [linking, setLinking] = useState(false);
+  const [userId, setUserId] = useState("");
+  const [confirmingUnlink, setConfirmingUnlink] = useState(false);
   const menuId = useId();
   const toggleRef = useRef<HTMLButtonElement>(null);
   const unsaved = name.trim() !== member.name;
@@ -83,6 +90,7 @@ function MemberRow({ member, teamId, isLeader }: { member: { id: number; name: s
   function closeAll() {
     setOpen(false);
     setEditing(false);
+    setLinking(false);
     setName(member.name);
     toggleRef.current?.focus();
   }
@@ -91,7 +99,7 @@ function MemberRow({ member, teamId, isLeader }: { member: { id: number; name: s
     <li
       className="rounded-md border border-slate-200 px-3 py-2"
       onKeyDown={(e) => {
-        if (e.key === "Escape" && (open || editing)) closeAll();
+        if (e.key === "Escape" && (open || editing || linking)) closeAll();
       }}
     >
       <div className="flex items-center gap-2">
@@ -129,7 +137,10 @@ function MemberRow({ member, teamId, isLeader }: { member: { id: number; name: s
           </form>
         ) : (
           <>
-            <span className="min-w-0 flex-1 truncate text-sm text-slate-900">{member.name}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm text-slate-900">{member.name}</span>
+              <span className="block truncate text-xs text-slate-500">{member.accountEmail ?? "アカウント未結びつけ"}</span>
+            </span>
             {isLeader && <Badge tone="amber">リーダー</Badge>}
           </>
         )}
@@ -180,9 +191,70 @@ function MemberRow({ member, teamId, isLeader }: { member: { id: number; name: s
                 </button>
               </li>
             )}
+            <li>
+              <button
+                type="button"
+                disabled={pending}
+                className="w-full px-3 py-2.5 text-left text-slate-700 hover:bg-sky-100 disabled:text-slate-300"
+                onClick={() => {
+                  setOpen(false);
+                  if (member.accountEmail) setConfirmingUnlink(true);
+                  else setLinking(true);
+                }}
+              >
+                {member.accountEmail ? "結びつけを解除する" : "アカウントを結ぶ"}
+              </button>
+            </li>
           </ul>
         </div>
       </div>
+      {linking && !member.accountEmail && (
+        <form
+          className="mt-2 space-y-2 rounded-md bg-sky-50 p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(
+              () => linkMemberAction(member.id, Number(userId)),
+              () => {
+                setLinking(false);
+                setUserId("");
+                toggleRef.current?.focus();
+              },
+            );
+          }}
+        >
+          {candidates.length === 0 ? (
+            <p className="text-sm text-slate-600">結べるアカウントがありません。本人に一度サインインしてもらってください。</p>
+          ) : (
+            <select autoFocus aria-label={`${member.name} に結ぶアカウント`} className={fieldClassName} value={userId} onChange={(e) => setUserId(e.target.value)}>
+              <option value="">生徒を選ぶ</option>
+              {candidates.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}（{c.email}）
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="flex gap-2">
+            {candidates.length > 0 && (
+              <Button type="submit" className="whitespace-nowrap" disabled={pending || userId === ""}>
+                結ぶ
+              </Button>
+            )}
+            <Button type="button" className="whitespace-nowrap" disabled={pending} onClick={closeAll}>
+              やめる
+            </Button>
+          </div>
+        </form>
+      )}
+      <ConfirmDialog
+        open={confirmingUnlink}
+        onClose={() => setConfirmingUnlink(false)}
+        onConfirm={() => run(() => unlinkMemberAction(member.id))}
+        title="結びつけを解除しますか？"
+        description={`${member.name} と ${member.accountEmail} の結びつけを解除します。解除すると、この人はこのチームの提出ができなくなります。`}
+        confirmLabel="解除する"
+      />
       {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
     </li>
   );

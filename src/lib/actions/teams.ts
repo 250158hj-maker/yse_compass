@@ -3,6 +3,7 @@
 import { auth } from "@/auth";
 import { isId } from "@/lib/ids";
 import { prisma } from "@/lib/prisma";
+import { linkMember, unlinkMember } from "@/lib/data/member-link";
 import { TeamError, addMember, createTeam, renameMember, setLeader, updateTeam, type Actor, type CreateTeamInput, type TeamErrorCode } from "@/lib/data/teams";
 
 // 対応: docs/requirements.md §3-8。規則と認可の本体は lib/data/teams.ts にある（一次防衛線）。ここは、サインイン済みのロールを
@@ -55,4 +56,12 @@ export async function renameMemberAction(memberId: number, name: string) {
 
 export async function setLeaderAction(teamId: number, memberId: number | null) {
   return run(isId(teamId) && (memberId === null || isId(memberId)), (actor) => setLeader(prisma, actor, teamId, memberId));
+}
+
+export async function linkMemberAction(memberId: number, userId: number) {
+  return run(isId(memberId) && isId(userId), (actor) => linkMember(prisma, actor, memberId, userId));
+}
+
+export async function unlinkMemberAction(memberId: number) {
+  return run(isId(memberId), (actor) => unlinkMember(prisma, actor, memberId));
 }

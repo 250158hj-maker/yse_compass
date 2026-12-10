@@ -26,7 +26,10 @@ export type TeamErrorCode =
   | "team_not_found"
   | "member_not_found"
   | "duplicate_team_name"
-  | "leader_not_in_team";
+  | "leader_not_in_team"
+  | "user_not_linkable"
+  | "user_already_linked"
+  | "member_already_linked";
 
 export class TeamError extends Error {
   constructor(readonly code: TeamErrorCode) {

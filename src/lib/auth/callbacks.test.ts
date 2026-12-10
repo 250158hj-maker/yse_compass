@@ -8,7 +8,7 @@ import { describeDb } from "@/test/describe-db";
 // 各テストはトランザクションの中で動かし、最後に取り消すので、DB にデータは残らない（並行のテストだけは実際の行を作り、接頭辞で後始末する）。
 
 const domain = "example.invalid";
-type Db = Parameters<typeof findOrCreateUser>[0];
+type Db = Parameters<typeof createCallbacks>[0];
 
 class Rollback extends Error {}
 

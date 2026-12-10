@@ -1,5 +1,6 @@
 import type { NextAuthConfig, Profile } from "next-auth";
 import type { PrismaClient } from "@/generated/prisma/client";
+import { autoLinkMember } from "@/lib/data/member-link";
 
 // 対応: docs/requirements.md §3-6（ロールの解決は先生ホワイトリスト方式・decisions.md 2026-09-05／2026-09-06）、
 // docs/open-questions.md H-26（先生は role = 'teacher' の行で表す・users は現行の定義のまま）・H-30（JWT・Adapter なし）。
@@ -32,7 +33,7 @@ export async function findOrCreateUser(db: Db, profile: { email: string; name: s
   return { id: user.id, role: user.role as UserRole };
 }
 
-export function createCallbacks(db: Db, schoolDomain: string): NonNullable<NextAuthConfig["callbacks"]> {
+export function createCallbacks(db: Db & Parameters<typeof autoLinkMember>[0], schoolDomain: string): NonNullable<NextAuthConfig["callbacks"]> {
   return {
     async signIn({ profile }) {
       // hd はクライアント側の認可リクエストパラメータでもあり、Google から返る値を
@@ -49,6 +50,7 @@ export function createCallbacks(db: Db, schoolDomain: string): NonNullable<NextA
           const user = await findOrCreateUser(db, p);
           token.userId = user.id;
           token.role = user.role;
+          await autoLinkMember(db, user.id);
         }
         return token;
       }

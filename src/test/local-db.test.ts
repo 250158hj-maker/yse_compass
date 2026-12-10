@@ -1,0 +1,103 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  assertLocal,
+  assertSafeName,
+  databaseNameOf,
+  maskPassword,
+  prepareTestDatabase,
+  resolveTestDatabaseUrl,
+  withDatabaseName,
+} from "../../scripts/lib/local-db.mjs";
+
+// DB を使わない。pnpm test の接続先を決める規則（開発用の DB にテストを流さない）を確かめる。
+const DEV = "postgresql://u:p@localhost:5432/yse_compass";
+const TEST = "postgresql://u:p@localhost:5432/yse_compass_test";
+
+describe("resolveTestDatabaseUrl", () => {
+  it("TEST_DATABASE_URL があればそれを使う", () => {
+    const own = "postgresql://u:p@localhost:5432/other_test";
+    expect(resolveTestDatabaseUrl({ DATABASE_URL: DEV, TEST_DATABASE_URL: own })).toBe(own);
+  });
+
+  it("TEST_DATABASE_URL が空文字なら、無いのと同じ（.env.example をコピーした直後）", () => {
+    expect(resolveTestDatabaseUrl({ DATABASE_URL: DEV, TEST_DATABASE_URL: "" })).toBe(TEST);
+  });
+
+  it("DATABASE_URL が無い・空なら undefined（DB のテストを飛ばす）", () => {
+    expect(resolveTestDatabaseUrl({})).toBeUndefined();
+    expect(resolveTestDatabaseUrl({ DATABASE_URL: "" })).toBeUndefined();
+  });
+
+  it("CI では DATABASE_URL のまま（CI の DB は使い捨て）", () => {
+    expect(resolveTestDatabaseUrl({ DATABASE_URL: DEV, CI: "true" })).toBe(DEV);
+  });
+
+  it("既定は、DATABASE_URL の DB 名に _test を付けたもの", () => {
+    expect(resolveTestDatabaseUrl({ DATABASE_URL: DEV })).toBe(TEST);
+  });
+
+  it("_test で終わらない名前・開発用と同じ名前は投げる", () => {
+    expect(() => resolveTestDatabaseUrl({ DATABASE_URL: DEV, TEST_DATABASE_URL: DEV })).toThrow("_test で終わっていない");
+    expect(() =>
+      resolveTestDatabaseUrl({ DATABASE_URL: DEV, TEST_DATABASE_URL: "postgresql://u:p@localhost:5432/yse_compass_fake" }),
+    ).toThrow("_test で終わっていない");
+    const sameName = "postgresql://u:p@localhost:5432/yse_compass_test";
+    expect(() => resolveTestDatabaseUrl({ DATABASE_URL: sameName, TEST_DATABASE_URL: sameName })).toThrow("同じ名前");
+  });
+});
+
+describe("withDatabaseName", () => {
+  it("DB 名だけを替え、資格情報とクエリを保つ", () => {
+    const url = withDatabaseName("postgresql://user:secret@localhost:5432/yse_compass?schema=public&sslmode=disable", "x_test");
+    const u = new URL(url);
+    expect(u.username).toBe("user");
+    expect(u.password).toBe("secret");
+    expect(u.host).toBe("localhost:5432");
+    expect(u.pathname).toBe("/x_test");
+    expect(u.search).toBe("?schema=public&sslmode=disable");
+    expect(databaseNameOf(url)).toBe("x_test");
+  });
+});
+
+describe("assertSafeName", () => {
+  it("識別子として安全で、末尾が合う名前だけ通す", () => {
+    expect(() => assertSafeName("yse_compass_test", "_test")).not.toThrow();
+    expect(() => assertSafeName('a"; DROP DATABASE x; --_test', "_test")).toThrow("使えない形");
+    expect(() => assertSafeName("Yse_test", "_test")).toThrow("使えない形");
+    expect(() => assertSafeName("1abc_test", "_test")).toThrow("使えない形");
+    expect(() => assertSafeName("yse_compass", "_test")).toThrow("_test で終わっていない");
+  });
+});
+
+describe("assertLocal・maskPassword", () => {
+  it("localhost と 127.0.0.1 だけ通す。?host= による上書きも見る", () => {
+    expect(() => assertLocal(DEV, "テスト")).not.toThrow();
+    expect(() => assertLocal("postgresql://u:p@127.0.0.1:5432/x_test", "テスト")).not.toThrow();
+    expect(() => assertLocal("postgresql://u:p@db.example.invalid:5432/x_test", "テスト")).toThrow("localhost ではない");
+    expect(() => assertLocal("postgresql://u:p@localhost:5432/x_test?host=db.example.invalid", "テスト")).toThrow(
+      "localhost ではない",
+    );
+  });
+
+  it("パスワードを伏せる", () => {
+    expect(maskPassword(DEV)).not.toContain(":p@");
+    expect(maskPassword(DEV)).toContain("***");
+  });
+});
+
+describe("prepareTestDatabase（接続する前に止まる道）", () => {
+  it("_test で終わらない名前は、接続せずに投げる", async () => {
+    await expect(prepareTestDatabase("postgresql://u:p@127.0.0.1:1/yse_compass")).rejects.toThrow("_test で終わっていない");
+  });
+
+  it("localhost でない接続先は、接続せずに投げる", async () => {
+    await expect(prepareTestDatabase("postgresql://u:p@db.example.invalid:5432/x_test")).rejects.toThrow("localhost ではない");
+  });
+
+  it("DB が起動していなければ、警告だけ出して false を返す", async () => {
+    const warn = vi.fn();
+    await expect(prepareTestDatabase("postgresql://u:p@127.0.0.1:1/x_test", { warn })).resolves.toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).not.toContain(":p@");
+  });
+});

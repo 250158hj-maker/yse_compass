@@ -8,7 +8,7 @@ import { timetableErrorMessage } from "@/lib/timetable-messages";
 import { UNREACHABLE_MESSAGE, callAction, refreshIfReachable } from "@/lib/call-action";
 
 // 04 の SC-08：サーバーが並び替えの保存を拒否したときの文言（「発表中」が設定されている間は、並び替えを保存できない）。
-const LOCKED_MESSAGE = "発表中のため、並び替えを保存できませんでした。当日の入れ替えは「当日進行」の画面で行ってください。";
+const LOCKED_MESSAGE = "発表中のため、並び替えを保存できませんでした。当日の入れ替えは「タイムテーブル」の画面で行ってください。";
 
 // 発表順を保存する Server Action を呼んで、失敗したら日本語のメッセージにする。成功しても失敗しても、サーバー側の表示を読み込み直す（通信に失敗したときは、サーバーに届くときだけ）。
 export function useTimetableSave(occasionId: number) {

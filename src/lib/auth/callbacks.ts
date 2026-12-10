@@ -50,7 +50,12 @@ export function createCallbacks(db: Db & Parameters<typeof autoLinkMember>[0], s
           const user = await findOrCreateUser(db, p);
           token.userId = user.id;
           token.role = user.role;
-          await autoLinkMember(db, user.id);
+          // 結びつけは付け足しの機能なので、失敗してもサインインは通す。次のサインインでまた試される。
+          try {
+            await autoLinkMember(db, user.id);
+          } catch (e) {
+            console.error("auth: member auto-link failed", user.id, e);
+          }
         }
         return token;
       }

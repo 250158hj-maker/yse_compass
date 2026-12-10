@@ -198,8 +198,11 @@ function MemberRow({ member, teamId, isLeader, candidates }: { member: Member; t
                 className="w-full px-3 py-2.5 text-left text-slate-700 hover:bg-sky-100 disabled:text-slate-300"
                 onClick={() => {
                   setOpen(false);
-                  if (member.accountEmail) setConfirmingUnlink(true);
-                  else setLinking(true);
+                  if (member.accountEmail) {
+                    // ダイアログは閉じたとき開く前の場所へ戻す。このボタンはメニューと一緒に操作できなくなるので、先に三本線へ移す。
+                    toggleRef.current?.focus();
+                    setConfirmingUnlink(true);
+                  } else setLinking(true);
                 }}
               >
                 {member.accountEmail ? "結びつけを解除する" : "アカウントを結ぶ"}
@@ -252,8 +255,9 @@ function MemberRow({ member, teamId, isLeader, candidates }: { member: Member; t
         onClose={() => setConfirmingUnlink(false)}
         onConfirm={() => run(() => unlinkMemberAction(member.id))}
         title="結びつけを解除しますか？"
-        description={`${member.name} と ${member.accountEmail} の結びつけを解除します。解除すると、この人はこのチームの提出ができなくなります。`}
+        description={`${member.name} と ${member.accountEmail} の結びつけを解除します。解除すると、この人はこのチームの提出ができなくなります。氏名が一致していると、次のサインインでまた結ばれます。`}
         confirmLabel="解除する"
+        confirmVariant="danger"
       />
       {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
     </li>

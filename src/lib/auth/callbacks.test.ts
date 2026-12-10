@@ -1,5 +1,5 @@
 import { PrismaPg } from "@prisma/adapter-pg";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
 import { createCallbacks, findOrCreateUser } from "@/lib/auth/callbacks";
 import { describeDb } from "@/test/describe-db";
@@ -149,5 +149,19 @@ describeDb("findOrCreateUser（同時の初回サインイン・PR #105 の水�
       expect(results.filter((r) => r.status === "rejected")).toHaveLength(0);
       expect(await prisma.user.count({ where: { email } })).toBe(1);
     }
+  });
+});
+
+describeDb("jwt の自動の結びつけ", () => {
+  it("結びつけが失敗してもサインインは通り、ログに残る", async () => {
+    await inTransaction(async (db) => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      const broken = { user: db.user, teamMember: db.teamMember, fiscalYear: { findFirst: () => Promise.reject(new Error("DB error")) } } as never;
+      const cb = createCallbacks(broken, domain);
+      const token = await cb.jwt!({ token: {}, account, profile: profile("link-fail@example.invalid", "生徒C") } as never);
+      expect(token).toMatchObject({ role: "student", userId: expect.any(Number) });
+      expect(log).toHaveBeenCalledTimes(1);
+      log.mockRestore();
+    });
   });
 });

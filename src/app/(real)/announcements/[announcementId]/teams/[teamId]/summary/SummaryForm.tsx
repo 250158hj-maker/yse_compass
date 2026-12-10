@@ -314,7 +314,7 @@ export function SummaryForm({
         {submitted ? "概要を更新する" : "概要を提出する"}
       </Button>
     </form>
-    <div className={expanded ? "" : "lg:sticky lg:top-4 lg:self-start"}>
+    <div className={expanded ? "" : "lg:sticky lg:top-20 lg:self-start"}>
       {expanded && (
         <div className="mt-6 flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-3">

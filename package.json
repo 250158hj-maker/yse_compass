@@ -10,6 +10,8 @@
     "build": "next build --turbopack",
     "start": "next start",
     "db:seed": "node --env-file=.env scripts/seed-dev.mjs",
+    "db:fake": "node --env-file=.env scripts/seed-fake.mjs",
+    "dev:fake": "node --env-file=.env scripts/dev-fake.mjs",
     "lint": "eslint",
     "test": "vitest run"
   },

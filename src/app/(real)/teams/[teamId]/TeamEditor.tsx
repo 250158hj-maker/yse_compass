@@ -255,7 +255,7 @@ function MemberRow({ member, teamId, isLeader, candidates }: { member: Member; t
         onClose={() => setConfirmingUnlink(false)}
         onConfirm={() => run(() => unlinkMemberAction(member.id))}
         title="結びつけを解除しますか？"
-        description={`${member.name} と ${member.accountEmail} の結びつけを解除します。解除すると、この人はこのチームの提出ができなくなります。氏名が一致していると、次のサインインでまた結ばれます。`}
+        description={`${member.name} と ${member.accountEmail} の結びつけを解除します。解除すると、この人はこのチームの提出ができなくなります。`}
         confirmLabel="解除する"
         confirmVariant="danger"
       />

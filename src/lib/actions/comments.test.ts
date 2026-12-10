@@ -91,7 +91,7 @@ describeDb("コメントの Server Action", () => {
       expect(await deleteCommentAction(1)).toEqual(none);
       expect(await setPresentationLikeAction(s.teamId, s.occasionId, true)).toEqual(none);
       expect(await setCommentLikeAction(1, true)).toEqual(none);
-      expect(await db.comment.count()).toBe(0);
+      expect(await db.comment.count({ where: { presentation: { teamId: s.teamId } } })).toBe(0);
     });
   });
 
@@ -107,7 +107,7 @@ describeDb("コメントの Server Action", () => {
       expect(await deleteCommentAction(0)).toEqual(bad);
       expect(await setPresentationLikeAction(s.teamId, s.occasionId, "yes" as never)).toEqual(bad);
       expect(await setCommentLikeAction(1, 1 as never)).toEqual(bad);
-      expect(await db.comment.count()).toBe(0);
+      expect(await db.comment.count({ where: { presentation: { teamId: s.teamId } } })).toBe(0);
     });
   });
 

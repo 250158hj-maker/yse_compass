@@ -159,6 +159,7 @@ flowchart TB
 
 - `.env.example` をコピーして `.env` を作成（`POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` / `DATABASE_URL` / `AUTH_SECRET` / `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` / `SCHOOL_WORKSPACE_DOMAIN`）
 - **`DATABASE_URL` のホスト名は `localhost`。** アプリはホストから起動し、`db` サービスが公開する 5432 番へ繋ぐ。**`.env.local` による上書きは不要**（手順が 1 つになったため）
+- **`TEST_DATABASE_URL`（任意）は `pnpm test` の接続先。** 空なら `DATABASE_URL` の DB 名に `_test` を付けたものを使う。名前は `_test` で終わること。DB を作る権限が無い環境では、すでにある `_test` で終わる DB を書く。作業ツリーごとに移行の本数が違うときは、作業ツリーごとに別の名前を書く
 - **`AUTH_SECRET` / `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` / `SCHOOL_WORKSPACE_DOMAIN` は `.env.example` では空。** 下の疎通確認（`/api/health/db`）までは空のままで動く。`SCHOOL_WORKSPACE_DOMAIN` が空だと `src/auth.ts` が読み込み時に例外を投げるため、`pnpm build` の前にはこれを、サインインを試す前には 4 つとも値を入れる（作り方は `.env.example` のコメント）
 
 ### Docker の用意
@@ -196,6 +197,7 @@ pnpm dev
 ```
 
 - 疎通確認：`http://localhost:3000/api/health/db` が `{"status":"ok"}` を返せば DB 接続成功
+- `pnpm test` は、開発用の DB ではなく、同じコンテナの中の `<DB 名>_test` に繋ぐ。DB が無ければ作り、毎回 `prisma migrate deploy` を当ててから流す（CI では従来どおり `DATABASE_URL` のまま）。規則の本体は `scripts/lib/local-db.mjs`
 - 停止は `docker compose down`。データは `db_data` に残る。データごと消すなら `docker compose down -v`
 - `pnpm install` の `postinstall` で `prisma generate` が走る（初回 clone・lockfile 更新時）。**`schema.prisma` の変更だけを pull したとき（`node_modules` は変わらない）は `postinstall` が走らないため、`pnpm exec prisma generate` を手で実行すること**。**pull でマイグレーション（`prisma/migrations/`）が増えたときは、`pnpm exec prisma migrate deploy` で手元の DB に適用すること**
 - `pnpm exec prisma migrate deploy` は既存のマイグレーション（`prisma/migrations/`）をそのまま適用する。**新しいマイグレーションを作る（`migrate dev`）ときは、DEFERRABLE な一意制約（`presentations`）を `DROP INDEX` しようとして失敗しないか確認すること**（`docs/design/06-data.md` 6-7・`prisma/schema.prisma` の `Presentation` モデルのコメント参照）

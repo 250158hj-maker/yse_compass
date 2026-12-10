@@ -107,10 +107,10 @@ export const NAME_FORMS = [
   "middle-dot",
   "long-latin",
   "long-japanese",
-  "variant-takahashi",
+  "variant-taka",
   "variant-yamazaki",
   "variant-saiki",
-  "variant-watanabe",
+  "variant-hen",
   "variant-yoshida",
   "hiragana-given",
   "same-name",
@@ -238,13 +238,14 @@ const SNAPSHOT_MS = ms(SNAPSHOT_AT);
 // ---------------------------------------------------------------------------------------------------------------------
 // 氏名・名前・文の一覧
 //
-// 姓の一覧には、リポジトリに出てくる実在の人（README.md・AGENTS.md のチームの 3 人、docs/hearing.md の先生方、src/lib/mock/ の氏名）の姓を入れない。
-// 極端に珍しい姓も使わない。足すときも同じ。
+// 姓の一覧には、リポジトリに出てくる氏名（AGENTS.md のチームの 3 人、docs/ と pm/ に出る先生方・関係者、src/lib/mock/ の見本の氏名を含む）の姓を入れない。
+// 読みが同じで字が違う姓（異体字・旧字体・別の表記）も避ける。極端に珍しい姓も使わない。足すときも同じ。
+// 字の重なりは src/test/fake-data.test.ts が毎回確かめるが、読みの重なりは機械では拾えないので、足すときに自分の目で見る。
 
 const SURNAMES = [
-  "佐藤", "高橋", "伊藤", "加藤", "吉田", "山本", "中村", "小川", "前田", "藤田", "岡田", "後藤", "長谷川", "村上", "近藤", "石井",
+  "宮崎", "谷口", "平野", "加藤", "吉田", "山本", "河野", "小川", "前田", "藤田", "岡田", "後藤", "長谷川", "村上", "近藤", "菊地",
   "坂本", "遠藤", "青木", "藤井", "西村", "福田", "太田", "三浦", "岡本", "松田", "中島", "原田", "竹内", "金子", "和田", "中野",
-  "石川", "森", "橋本", "林", "清水", "山崎", "池田", "阿部", "山口", "木村", "井上", "上田", "大野", "宮本", "内田", "杉山",
+  "石川", "森", "橋本", "林", "久保", "山崎", "池田", "阿部", "山口", "木村", "井上", "上田", "大野", "宮本", "内田", "杉山",
 ];
 
 const GIVEN_NAMES = [
@@ -257,9 +258,9 @@ const GIVEN_NAMES = [
 // 全角スペース・区切りなし・スペース 2 つ・大文字の英字・カタカナの外国の氏名・中黒・長い氏名・旧字体と異体字・サロゲートペア・ひらがなの名。
 /** @type {readonly (readonly [string, string])[]} */
 const SPECIAL_NAMES = [
-  ["space-full", "佐藤　蓮"],
+  ["space-full", "宮崎　蓮"],
   ["space-full", "吉田　陽菜"],
-  ["space-full", "石井　大輝"],
+  ["space-full", "菊地　大輝"],
   ["space-none", "加藤悠真"],
   ["space-none", "前田咲良"],
   ["space-none", "岡田直樹"],
@@ -272,15 +273,15 @@ const SPECIAL_NAMES = [
   ["middle-dot", "マリア・ガルシア"],
   ["long-latin", "NGUYEN THI THANH THUY LINH ANH"],
   ["long-japanese", "ジョナサン　ウィリアムズ"],
-  ["variant-takahashi", "髙橋 一輝"],
+  ["variant-taka", "髙田 一輝"],
   ["variant-yamazaki", "山﨑 大地"],
   ["variant-saiki", "齋木 美優"],
-  ["variant-watanabe", "渡邊 健"],
+  ["variant-hen", "邊見 健"],
   ["variant-yoshida", "\u{20BB7}田 梨花"],
   ["hiragana-given", "村上 ひなた"],
   ["hiragana-given", "池田 さくら"],
-  ["same-name", "中村 蒼"],
-  ["same-name", "中村 蒼"],
+  ["same-name", "河野 蒼"],
+  ["same-name", "河野 蒼"],
   ["same-name", "小川 結衣"],
   ["same-name", "小川 結衣"],
 ];

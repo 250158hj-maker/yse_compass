@@ -253,30 +253,38 @@ describe("氏名・チーム名・作品名", () => {
     expect(titles.filter((t) => t !== null && /^[\x20-\x7E]+$/.test(t))).toHaveLength(1);
   });
 
-  it("実在の人の姓を使わない：リポジトリの文書とモックに出る人の姓と、氏名の頭が重ならない", () => {
+  it("リポジトリに出てくる氏名の姓を使わない：文書とモックから読み出した姓と、氏名の頭が重ならない", () => {
     // 除く姓そのものをテストに書かない（公開リポジトリ）。文書とモックから、その場で読み出して突き合わせる。
+    // 読み出し元ごとに、1 件も読めなければ落ちる（形が変わって空振りになるのを、黙って通さない）。件数だけを見て、姓は出さない。
     const root = process.cwd();
-    const mdFiles: string[] = [];
-    const walk = (dir: string) => {
-      for (const entry of readdirSync(dir)) {
+    const walk = (dir: string): string[] =>
+      readdirSync(dir).flatMap((entry) => {
         const full = join(dir, entry);
-        if (statSync(full).isDirectory()) walk(full);
-        else if (entry.endsWith(".md")) mdFiles.push(full);
-      }
+        return statSync(full).isDirectory() ? walk(full) : full.endsWith(".md") ? [full] : [];
+      });
+    const read = (file: string) => readFileSync(file, "utf8");
+    // 敬称つき：「○○さん」「○○先生」。
+    const honorific = (files: string[]) => files.flatMap((f) => [...read(f).matchAll(/([一-龥々]{2,3})(?:さん|先生)/g)].map((m) => m[1]));
+    // チームの 3 人は、AGENTS.md の役割分担の表の行頭にも、敬称なしで出る。
+    const roleTable = (file: string) => [...read(file).matchAll(/^\| ([一-龥々]{2,3}) \| (?:リーダー|バックエンド|フロントエンド)/gm)].map((m) => m[1]);
+    // モック：name・authorName・leaderName・members の行にある、引用符で囲んだ氏名（敬称なし）。「先生」は外し、3 字以上なら頭 2 字を姓とみなす。
+    const mockNames = (file: string) =>
+      read(file)
+        .split("\n")
+        .filter((line) => /\b(?:name|authorName|leaderName|members)\b/.test(line))
+        .flatMap((line) => [...line.matchAll(/"([一-龥々]{2,6})"/g)].map((m) => m[1].replace(/先生$/, "")))
+        .map((name) => (name.length >= 3 ? name.slice(0, 2) : name));
+    const sources: Record<string, string[]> = {
+      "docs 配下の敬称つき": honorific(walk(join(root, "docs"))),
+      "pm 配下の敬称つき": honorific(walk(join(root, "pm"))),
+      "AGENTS.md の役割分担の表": roleTable(join(root, "AGENTS.md")),
+      "モック teams.ts": mockNames(join(root, "src/lib/mock/teams.ts")),
+      "モック users.ts": mockNames(join(root, "src/lib/mock/users.ts")),
+      "モック submissions.ts": mockNames(join(root, "src/lib/mock/submissions.ts")),
     };
-    walk(join(root, "docs"));
-    walk(join(root, "pm"));
-    mdFiles.push(join(root, "README.md"), join(root, "AGENTS.md"));
-    const surnames = new Set<string>();
-    for (const file of mdFiles) {
-      for (const m of readFileSync(file, "utf8").matchAll(/([一-龥々]{2,3})(?:さん|先生)/g)) surnames.add(m[1]);
-    }
-    for (const entry of readdirSync(join(root, "src/lib/mock"))) {
-      if (!entry.endsWith(".ts")) continue;
-      for (const m of readFileSync(join(root, "src/lib/mock", entry), "utf8").matchAll(/(?:leaderName|name): "([一-龥々]{3,5})"/g)) surnames.add(m[1].slice(0, 2));
-    }
-    // 1 つも読み出せなければ、この確かめは空振りになる（文書やモックから人の名前を伏せた場合は、この確かめ方を見直す）。
-    expect(surnames.size).toBeGreaterThan(0);
+    const empty = Object.entries(sources).filter(([, found]) => found.length === 0).map(([label]) => label);
+    expect(empty).toEqual([]);
+    const surnames = new Set(Object.values(sources).flat());
     const people = [...plan.teams.flatMap((t) => t.members.map((m) => m.name)), plan.addedMember.name, ...plan.users.map((u) => u.name)];
     const hits = people.filter((name) => [...surnames].some((s) => name.startsWith(s)));
     expect(hits.length).toBe(0);
@@ -567,14 +575,14 @@ afterAll(async () => {
 });
 
 // 呼び出しが数百回になるので、対話的なトランザクションの待ち時間の上限（既定 5 秒）を広げる。
-async function inTransaction(fn: (db: Db) => Promise<void>) {
+async function inTransaction(fn: (db: Db) => Promise<void>, isolationLevel?: "RepeatableRead") {
   try {
     await prisma.$transaction(
       async (tx) => {
         await fn(tx as unknown as Db);
         throw new Rollback();
       },
-      { timeout: 120_000, maxWait: 20_000 },
+      { timeout: 120_000, maxWait: 20_000, ...(isolationLevel ? { isolationLevel } : {}) },
     );
   } catch (e) {
     if (!(e instanceof Rollback)) throw e;
@@ -699,7 +707,7 @@ describeDb("計画を、データ操作層の関数に通す（検証・認可�
         const after = await count();
         const expected = planCounts(small);
         for (const table of TABLES) expect(after[table] - before[table], table).toBe(expected[table as keyof typeof expected]);
-      });
+      }, "RepeatableRead"); // 最初の問い合わせの時点で見える行に固定する。ほかのテストファイルが同じ DB に確定する行が、前後の数え直しに混ざらない。
     },
     120_000,
   );

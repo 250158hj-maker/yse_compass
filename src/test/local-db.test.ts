@@ -126,6 +126,11 @@ describe.each([
     await expect(fn("postgresql://u:p@127.0.0.1:1/x_test", undefined as never)).rejects.toThrow("語尾");
   });
 
+  it("語尾が _ で始まる形でなければ、開発用の DB の名前に当たる短い語尾でも投げる", async () => {
+    await expect(fn("postgresql://u:p@127.0.0.1:1/yse_compass", "s")).rejects.toThrow("語尾");
+    await expect(fn("postgresql://u:p@127.0.0.1:1/yse_compass_test", "test")).rejects.toThrow("語尾");
+  });
+
   it("localhost でない接続先は投げる", async () => {
     await expect(fn("postgresql://u:p@db.example.invalid:5432/x_test", "_test")).rejects.toThrow("localhost ではない");
   });

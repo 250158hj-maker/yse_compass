@@ -140,8 +140,9 @@ export async function databaseExists(url) {
 // 呼び間違えても、開発用の DB を DROP・CREATE できないようにするため。
 /** @param {string} url @param {string} suffix @param {string} purpose */
 function assertDisposable(url, suffix, purpose) {
-  if (typeof suffix !== "string" || suffix === "") {
-    throw new Error(`${purpose}：DB 名の語尾（_test・_fake など）が指定されていない`);
+  // 語尾そのものも、アンダースコアで始まる形に限る。"s" のような短い語尾が、開発用の DB の名前（yse_compass）に当たらないようにするため。
+  if (typeof suffix !== "string" || !/^_[a-z0-9_]+$/.test(suffix)) {
+    throw new Error(`${purpose}：DB 名の語尾（_test・_fake など、_ で始まる形）が指定されていない`);
   }
   assertSafeName(databaseNameOf(url), suffix);
   assertLocal(url, purpose);

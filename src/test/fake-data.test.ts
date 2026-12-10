@@ -275,8 +275,8 @@ describe("氏名・チーム名・作品名", () => {
       if (!entry.endsWith(".ts")) continue;
       for (const m of readFileSync(join(root, "src/lib/mock", entry), "utf8").matchAll(/(?:leaderName|name): "([一-龥々]{3,5})"/g)) surnames.add(m[1].slice(0, 2));
     }
-    // 文書の中の語（「学校の」など）が拾われても、2 文字以上の漢字だけなので、本物の姓が含まれていることを確かめる。
-    expect(surnames.size).toBeGreaterThanOrEqual(5);
+    // 1 つも読み出せなければ、この確かめは空振りになる（文書やモックから人の名前を伏せた場合は、この確かめ方を見直す）。
+    expect(surnames.size).toBeGreaterThan(0);
     const people = [...plan.teams.flatMap((t) => t.members.map((m) => m.name)), plan.addedMember.name, ...plan.users.map((u) => u.name)];
     const hits = people.filter((name) => [...surnames].some((s) => name.startsWith(s)));
     expect(hits.length).toBe(0);

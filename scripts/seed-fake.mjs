@@ -24,6 +24,7 @@
 // pg を直接使うのは、生成済みの Prisma Client（TypeScript）を .mjs から読めないため。入れる値がデータ操作層の検証を通ることは、
 // src/test/fake-data.test.ts が、計画を同じ関数に通して確かめる（scripts/seed-dev.mjs の「アプリのデータ操作層に入らない開発用スクリプトは対象外」の読み方と同じ）。
 
+import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { buildPlan, planCounts, readFakeOptions } from "./fake-data/plan.mjs";
@@ -31,6 +32,7 @@ import {
   createDatabaseIfMissing,
   databaseExists,
   databaseNameOf,
+  isConnectionRefused,
   maskPassword,
   migrateDeploy,
   recreateDatabase,
@@ -194,10 +196,14 @@ export async function countRows(client, tables) {
   return counts;
 }
 
+// この実行で DB を作った（作り直した）か。途中で失敗したときの案内を変えるため。
+let created = false;
+
 async function main() {
-  const args = process.argv.slice(2);
+  // pnpm db:fake -- --recreate のように、区切りの -- を挟んだ打ち方も受ける。
+  const args = process.argv.slice(2).filter((a) => a !== "--");
   const unknown = args.filter((a) => a !== "--recreate");
-  if (unknown.length > 0) throw new Error(`使えない引数：${unknown.join(" ")}（使えるのは --recreate だけ）`);
+  if (unknown.length > 0) throw new Error(`使えない引数：${unknown.join(" ")}（使えるのは --recreate だけ。打ち方：pnpm db:fake --recreate）`);
   const recreate = args.includes("--recreate");
 
   // 接続の前に、量の値と接続先を検査する。外れていれば、何も作らずに止まる。
@@ -212,9 +218,11 @@ async function main() {
       throw new Error(`DB「${dbName}」はすでにある。何も消していない。作り直すなら pnpm db:fake --recreate（画面で試した内容も消える）`);
     }
     await recreateDatabase(url, "_fake");
+    created = true;
     console.log(`DB「${dbName}」を作り直した`);
   } else {
     await createDatabaseIfMissing(url, "_fake");
+    created = true;
     console.log(`DB「${dbName}」を作った`);
   }
 
@@ -254,10 +262,20 @@ async function main() {
   }
 }
 
-// import されたとき（テスト）は動かさない。
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// import されたとき（テスト）は動かさない。シンボリックリンク経由の起動でも動くよう、実体のパスにそろえて比べる。
+const isEntry = (() => {
+  try {
+    return process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+
+if (isEntry) {
   main().catch((e) => {
-    console.error(e instanceof Error ? e.message : e);
+    if (isConnectionRefused(e)) console.error("DB に繋がらない。docker compose up -d db で起こしてから、もう一度流す");
+    else console.error(e instanceof Error ? e.message : e);
+    if (created) console.error("途中で失敗した。DB は移行まで済んだ状態（または空）で残っている。pnpm db:fake --recreate で作り直せる");
     process.exit(1);
   });
 }

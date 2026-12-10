@@ -4,7 +4,7 @@
 // （Next.js は、すでにある環境変数を .env で上書きしない）。DB を切り替えたら、必ずサインアウトしてからサインインし直す。
 
 import { spawn } from "node:child_process";
-import { databaseExists, databaseNameOf, maskPassword, resolveFakeDatabaseUrl } from "./lib/local-db.mjs";
+import { databaseExists, databaseNameOf, isConnectionRefused, maskPassword, resolveFakeDatabaseUrl } from "./lib/local-db.mjs";
 
 let url;
 try {
@@ -14,7 +14,14 @@ try {
   process.exit(1);
 }
 
-if (!(await databaseExists(url))) {
+let exists;
+try {
+  exists = await databaseExists(url);
+} catch (e) {
+  console.error(isConnectionRefused(e) ? "DB に繋がらない。docker compose up -d db で起こしてから、もう一度流す" : e instanceof Error ? e.message : e);
+  process.exit(1);
+}
+if (!exists) {
   console.error(`DB「${databaseNameOf(url)}」がまだ無い。先に pnpm db:fake で作る`);
   process.exit(1);
 }

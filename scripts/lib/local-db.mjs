@@ -234,7 +234,7 @@ export function migrateDeploy(url) {
 
 // DB が起動していない（ECONNREFUSED）。Node は localhost の複数のアドレスを試すと AggregateError になり、code が外側に無いことがある。
 /** @param {any} e */
-function isConnectionRefused(e) {
+export function isConnectionRefused(e) {
   if (!e) return false;
   if (e.code === "ECONNREFUSED") return true;
   return Array.isArray(e.errors) && e.errors.length > 0 && e.errors.every((x) => x && x.code === "ECONNREFUSED");

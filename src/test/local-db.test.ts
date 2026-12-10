@@ -7,6 +7,7 @@ import {
   maskPassword,
   prepareTestDatabase,
   recreateDatabase,
+  resolveFakeDatabaseUrl,
   resolveTestDatabaseUrl,
   withDatabaseName,
 } from "../../scripts/lib/local-db.mjs";
@@ -51,6 +52,55 @@ describe("resolveTestDatabaseUrl", () => {
     ).toThrow("_test で終わっていない");
     const sameName = "postgresql://u:p@localhost:5432/yse_compass_test";
     expect(() => resolveTestDatabaseUrl({ DATABASE_URL: sameName, TEST_DATABASE_URL: sameName })).toThrow("同じ名前");
+  });
+});
+
+// 架空のデータの DB の接続先を決める規則。DB を作り直す前に、開発用・テスト用の DB を指していないことを止める。
+describe("resolveFakeDatabaseUrl", () => {
+  const FAKE = "postgresql://u:p@localhost:5432/yse_compass_fake";
+
+  it("既定は、DATABASE_URL の DB 名に _fake を付けたもの", () => {
+    expect(resolveFakeDatabaseUrl({ DATABASE_URL: DEV })).toBe(FAKE);
+  });
+
+  it("FAKE_DATABASE_URL があればそれを使う。空文字は無いのと同じ（.env.example をコピーした直後）", () => {
+    const own = "postgresql://u:p@127.0.0.1:5432/other_fake";
+    expect(resolveFakeDatabaseUrl({ DATABASE_URL: DEV, FAKE_DATABASE_URL: own })).toBe(own);
+    expect(resolveFakeDatabaseUrl({ DATABASE_URL: DEV, FAKE_DATABASE_URL: "" })).toBe(FAKE);
+  });
+
+  it("DATABASE_URL が無い・空なら投げる", () => {
+    expect(() => resolveFakeDatabaseUrl({})).toThrow("DATABASE_URL が無い");
+    expect(() => resolveFakeDatabaseUrl({ DATABASE_URL: "" })).toThrow("DATABASE_URL が無い");
+  });
+
+  it("_fake で終わらない名前は投げる（開発用・テスト用の DB を指せない）", () => {
+    expect(() => resolveFakeDatabaseUrl({ DATABASE_URL: DEV, FAKE_DATABASE_URL: DEV })).toThrow("_fake で終わっていない");
+    expect(() => resolveFakeDatabaseUrl({ DATABASE_URL: DEV, FAKE_DATABASE_URL: TEST })).toThrow("_fake で終わっていない");
+    expect(() => resolveFakeDatabaseUrl({ DATABASE_URL: DEV, FAKE_DATABASE_URL: "postgresql://u:p@localhost:5432/postgres" })).toThrow(
+      "_fake で終わっていない",
+    );
+  });
+
+  it("開発用の DB と同じ名前は投げる", () => {
+    const sameName = "postgresql://u:p@localhost:5432/yse_compass_fake";
+    expect(() => resolveFakeDatabaseUrl({ DATABASE_URL: sameName, FAKE_DATABASE_URL: sameName })).toThrow("同じ名前");
+  });
+
+  it("識別子として使えない名前は投げる", () => {
+    expect(() => resolveFakeDatabaseUrl({ DATABASE_URL: DEV, FAKE_DATABASE_URL: 'postgresql://u:p@localhost:5432/a"; DROP DATABASE x; --_fake' })).toThrow(
+      "使えない形",
+    );
+  });
+
+  it("localhost でない接続先は、DATABASE_URL でも FAKE_DATABASE_URL でも投げる", () => {
+    expect(() => resolveFakeDatabaseUrl({ DATABASE_URL: "postgresql://u:p@db.example.invalid:5432/yse_compass" })).toThrow("localhost ではない");
+    expect(() => resolveFakeDatabaseUrl({ DATABASE_URL: DEV, FAKE_DATABASE_URL: "postgresql://u:p@db.example.invalid:5432/x_fake" })).toThrow(
+      "localhost ではない",
+    );
+    expect(() => resolveFakeDatabaseUrl({ DATABASE_URL: DEV, FAKE_DATABASE_URL: "postgresql://u:p@localhost:5432/x_fake?host=db.example.invalid" })).toThrow(
+      "localhost ではない",
+    );
   });
 });
 

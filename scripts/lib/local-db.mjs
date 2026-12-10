@@ -1,5 +1,6 @@
 // ローカルの Postgres の中に、用途ごとの DB（テスト用など）を作るための部品。
-// 使う側：vitest.config.mts（接続先の差し替え）・src/test/global-setup.ts（DB の用意）・src/test/local-db.test.ts。
+// 使う側：vitest.config.mts（接続先の差し替え）・src/test/global-setup.ts（DB の用意）・src/test/local-db.test.ts・
+// scripts/seed-fake.mjs・scripts/dev-fake.mjs（架空のデータの DB）。
 //
 // 依存は pg だけにする。生成済みの Prisma Client（TypeScript）は .mjs から読めず、設定ファイルの段階では使えないため。
 // scripts/seed-dev.mjs の「pg の直接使用は、アプリのデータ操作層に入らない開発用スクリプトでは対象外」の読み方と同じ。
@@ -109,6 +110,31 @@ export function resolveTestDatabaseUrl(env) {
   assertSafeName(name, "_test");
   if (dev && name === databaseNameOf(dev)) {
     throw new Error(`テスト用の DB「${name}」が、開発用の DB（DATABASE_URL）と同じ名前`);
+  }
+  return result;
+}
+
+/**
+ * 架空のデータの DB（pnpm db:fake・pnpm dev:fake）の接続先を決める。接続はしない。
+ *   FAKE_DATABASE_URL が空でない → それを使う
+ *   それ以外                     → DATABASE_URL の DB 名に _fake を付けた URL
+ * どちらでも、DATABASE_URL（開発用の DB）が localhost で、結果が localhost・_fake で終わる名前・開発用の DB と違う名前であることを検査し、
+ * 外れたら投げる。DB を作り直す・消す前に、開発用やテスト用の DB を指していないことを確かめるため。
+ * 語尾が _fake なので、_test で終わるテスト用の DB とは、名前が重ならない。
+ * @param {Record<string, string | undefined>} env
+ * @returns {string}
+ */
+export function resolveFakeDatabaseUrl(env) {
+  const dev = env.DATABASE_URL;
+  if (!dev) throw new Error("DATABASE_URL が無い（.env を確認）");
+  assertLocal(dev, "開発用の DB（DATABASE_URL）");
+  const explicit = env.FAKE_DATABASE_URL;
+  const result = explicit ? explicit : withDatabaseName(dev, databaseNameOf(dev) + "_fake");
+  const name = databaseNameOf(result);
+  assertSafeName(name, "_fake");
+  assertLocal(result, "架空のデータの DB");
+  if (name === databaseNameOf(dev)) {
+    throw new Error(`架空のデータの DB「${name}」が、開発用の DB（DATABASE_URL）と同じ名前`);
   }
   return result;
 }

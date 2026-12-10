@@ -159,7 +159,7 @@ flowchart TB
 
 - `.env.example` をコピーして `.env` を作成（`POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` / `DATABASE_URL` / `AUTH_SECRET` / `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` / `SCHOOL_WORKSPACE_DOMAIN`）
 - **`DATABASE_URL` のホスト名は `localhost`。** アプリはホストから起動し、`db` サービスが公開する 5432 番へ繋ぐ。**`.env.local` による上書きは不要**（手順が 1 つになったため）
-- **`TEST_DATABASE_URL`（任意）は `pnpm test` の接続先。** 空なら `DATABASE_URL` の DB 名に `_test` を付けたものを使う。名前は `_test` で終わること。作業ツリーごとに移行の本数が違うときは、作業ツリーごとに別の名前を書く
+- **`TEST_DATABASE_URL`（任意）は `pnpm test` の接続先。** 空なら `DATABASE_URL` の DB 名に `_test` を付けたものを使う。名前は `_test` で終わること。DB を作る権限が無い環境では、すでにある `_test` で終わる DB を書く。作業ツリーごとに移行の本数が違うときは、作業ツリーごとに別の名前を書く
 - **`AUTH_SECRET` / `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` / `SCHOOL_WORKSPACE_DOMAIN` は `.env.example` では空。** 下の疎通確認（`/api/health/db`）までは空のままで動く。`SCHOOL_WORKSPACE_DOMAIN` が空だと `src/auth.ts` が読み込み時に例外を投げるため、`pnpm build` の前にはこれを、サインインを試す前には 4 つとも値を入れる（作り方は `.env.example` のコメント）
 
 ### Docker の用意

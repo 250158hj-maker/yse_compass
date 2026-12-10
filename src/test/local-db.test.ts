@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import {
   assertLocal,
   assertSafeName,
+  createDatabaseIfMissing,
   databaseNameOf,
   maskPassword,
   prepareTestDatabase,
+  recreateDatabase,
   resolveTestDatabaseUrl,
   withDatabaseName,
 } from "../../scripts/lib/local-db.mjs";
@@ -34,6 +36,12 @@ describe("resolveTestDatabaseUrl", () => {
 
   it("既定は、DATABASE_URL の DB 名に _test を付けたもの", () => {
     expect(resolveTestDatabaseUrl({ DATABASE_URL: DEV })).toBe(TEST);
+  });
+
+  it("CI があっても、明示の TEST_DATABASE_URL は名前を検査する（CI なしで DATABASE_URL のままの道は変わらない）", () => {
+    expect(() => resolveTestDatabaseUrl({ DATABASE_URL: DEV, TEST_DATABASE_URL: DEV, CI: "true" })).toThrow("_test で終わっていない");
+    const own = "postgresql://u:p@localhost:5432/other_test";
+    expect(resolveTestDatabaseUrl({ DATABASE_URL: DEV, TEST_DATABASE_URL: own, CI: "true" })).toBe(own);
   });
 
   it("_test で終わらない名前・開発用と同じ名前は投げる", () => {
@@ -99,5 +107,26 @@ describe("prepareTestDatabase（接続する前に止まる道）", () => {
     await expect(prepareTestDatabase("postgresql://u:p@127.0.0.1:1/x_test", { warn })).resolves.toBe(false);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0][0]).not.toContain(":p@");
+  });
+});
+
+// 作る・作り直す関数は、語尾と localhost を接続の前に確かめる。接続先が 127.0.0.1:1（何も待ち受けない）なので、
+// 検査を飛ばして接続まで進むと、投げるエラーが ECONNREFUSED になって、期待する文言と合わなくなる。
+describe.each([
+  ["createDatabaseIfMissing", createDatabaseIfMissing],
+  ["recreateDatabase", recreateDatabase],
+])("%s（接続する前に止まる道）", (_name, fn) => {
+  it("語尾が違う名前は投げる", async () => {
+    await expect(fn("postgresql://u:p@127.0.0.1:1/yse_compass", "_test")).rejects.toThrow("_test で終わっていない");
+    await expect(fn("postgresql://u:p@127.0.0.1:1/x_test", "_fake")).rejects.toThrow("_fake で終わっていない");
+  });
+
+  it("語尾が空・未指定なら投げる", async () => {
+    await expect(fn("postgresql://u:p@127.0.0.1:1/x_test", "")).rejects.toThrow("語尾");
+    await expect(fn("postgresql://u:p@127.0.0.1:1/x_test", undefined as never)).rejects.toThrow("語尾");
+  });
+
+  it("localhost でない接続先は投げる", async () => {
+    await expect(fn("postgresql://u:p@db.example.invalid:5432/x_test", "_test")).rejects.toThrow("localhost ではない");
   });
 });

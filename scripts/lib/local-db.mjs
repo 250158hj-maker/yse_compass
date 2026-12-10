@@ -103,7 +103,8 @@ export function resolveTestDatabaseUrl(env) {
   } else {
     result = withDatabaseName(dev, databaseNameOf(dev) + "_test");
   }
-  if (env.CI) return result;
+  // 明示の TEST_DATABASE_URL は、CI でも名前を検査する（CI を export したままの端末で、開発用の DB を書いてしまう誤りを止める）。
+  // CI で TEST_DATABASE_URL が無いときの DATABASE_URL のままの返しは、上で済んでいる。
   const name = databaseNameOf(result);
   assertSafeName(name, "_test");
   if (dev && name === databaseNameOf(dev)) {
@@ -135,11 +136,25 @@ export async function databaseExists(url) {
   }
 }
 
+// 作る・作り直す関数が対象にしてよい DB かを、接続の前に確かめる。語尾（"_test"・"_fake" など）を必ず渡させるのは、
+// 呼び間違えても、開発用の DB を DROP・CREATE できないようにするため。
+/** @param {string} url @param {string} suffix @param {string} purpose */
+function assertDisposable(url, suffix, purpose) {
+  if (typeof suffix !== "string" || suffix === "") {
+    throw new Error(`${purpose}：DB 名の語尾（_test・_fake など）が指定されていない`);
+  }
+  assertSafeName(databaseNameOf(url), suffix);
+  assertLocal(url, purpose);
+}
+
 // 無ければ作る。同時に 2 回走ったとき（vitest を 2 つ流したなど）の「すでにある」(42P04) は成功として扱う。
-/** @param {string} url */
-export async function createDatabaseIfMissing(url) {
+/**
+ * @param {string} url
+ * @param {string} suffix 名前の末尾に要る文字列（例："_test"）
+ */
+export async function createDatabaseIfMissing(url, suffix) {
+  assertDisposable(url, suffix, "DB の作成");
   const name = databaseNameOf(url);
-  assertSafeName(name, "");
   const admin = adminClient(url);
   await admin.connect();
   try {
@@ -157,11 +172,13 @@ export async function createDatabaseIfMissing(url) {
 }
 
 // 作り直す。WITH (FORCE) は PostgreSQL 13 以降で、開いたままの接続を切って落とす。
-// 呼び出し側が、対象の名前が使い捨て用（_test・_fake など）であることを先に確かめる。
-/** @param {string} url */
-export async function recreateDatabase(url) {
+/**
+ * @param {string} url
+ * @param {string} suffix 名前の末尾に要る文字列（例："_fake"）
+ */
+export async function recreateDatabase(url, suffix) {
+  assertDisposable(url, suffix, "DB の作り直し");
   const name = databaseNameOf(url);
-  assertSafeName(name, "");
   const admin = adminClient(url);
   await admin.connect();
   try {
@@ -208,7 +225,7 @@ export async function prepareTestDatabase(url, { warn = console.warn } = {}) {
   assertSafeName(databaseNameOf(url), "_test");
   assertLocal(url, "テスト用の DB");
   try {
-    await createDatabaseIfMissing(url);
+    await createDatabaseIfMissing(url, "_test");
   } catch (e) {
     if (isConnectionRefused(e)) {
       warn(`[テスト用の DB] ${maskPassword(url)} に繋がらない。DB を使うテストは失敗する（docker compose up -d db）`);

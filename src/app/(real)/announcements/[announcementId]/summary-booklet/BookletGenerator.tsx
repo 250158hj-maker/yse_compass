@@ -43,6 +43,12 @@ export function BookletGenerator({ occasionId, plan }: { occasionId: number; pla
 
   const canGenerate = plan.included.length > 0;
 
+  // 書き直す前の PDF を配らないように、入力を変えたら前の結果を消す。
+  function edit(setValue: (value: string) => void, value: string) {
+    setValue(value);
+    setResult(null);
+  }
+
   function generate(skipConfirmed: boolean) {
     setError(null);
     startTransition(async () => {
@@ -85,10 +91,10 @@ export function BookletGenerator({ occasionId, plan }: { occasionId: number; pla
         <SectionHeading>表紙とはじめに</SectionHeading>
         <p className="mb-3 text-xs text-slate-500">入力した内容は保存されません。画面を開き直すと元に戻ります。</p>
         <FormField label="表紙に載せる学科名" htmlFor="booklet-departments" hint="1行に1学科。空欄なら表紙に載せません。">
-          <textarea id="booklet-departments" rows={2} className={fieldClassName} value={departments} onChange={(e) => setDepartments(e.target.value)} />
+          <textarea id="booklet-departments" rows={2} className={fieldClassName} value={departments} disabled={pending} onChange={(e) => edit(setDepartments, e.target.value)} />
         </FormField>
         <FormField label="はじめに" htmlFor="booklet-preface" hint="日程などを書き足せます。空欄にすると、このページは作りません。">
-          <textarea id="booklet-preface" rows={10} className={fieldClassName} value={preface} onChange={(e) => setPreface(e.target.value)} />
+          <textarea id="booklet-preface" rows={10} className={fieldClassName} value={preface} disabled={pending} onChange={(e) => edit(setPreface, e.target.value)} />
         </FormField>
       </Card>
 

@@ -52,7 +52,7 @@ const CONTACT_LINES = [
   `学校法人 YSE 学園 ${SCHOOL_NAME}`,
   "〒241-0826 横浜市旭区東希望が丘 128-4",
   "TEL 045-367-1881　FAX 045-366-3633",
-  "info@yse-c.net　https://www.yse.ac.jp/",
+  "https://www.yse.ac.jp/",
 ];
 
 const FONT_FAMILY = "NotoSansJP";

@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button, buttonClassName } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { FormField, fieldClassName } from "@/components/ui/FormField";
 import { InlineNotice } from "@/components/ui/InlineNotice";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { generateSummaryBookletAction } from "@/lib/actions/summary-booklet";
@@ -15,6 +16,14 @@ import { UNREACHABLE_MESSAGE, callAction } from "@/lib/call-action";
 
 type Result = BookletPlan & { url: string; fileName: string; pageCount: number };
 
+// 今年度の概要集のあいさつ文。日程などは、先生が書き足す。
+const DEFAULT_PREFACE = `横浜システム工学院専門学校学生のアクティビティの集大成と言える卒業制作発表会を開催いたします。
+
+卒業制作にあたっては、各学科内でチームを作り、企画から制作までを行いました。
+それぞれの学科で学んだことだけではなく、学生たちが自ら調べ、手を動かし、試行錯誤しながら進めていきました。
+叱咤激励や質問などをいただければ学生たちの励みになります。
+何卒よろしくお願いいたします。`;
+
 // 生成の結果（PDF）は保存しない（decisions.md 2026-10-22）。受け取った PDF をブラウザの中の URL にして、開く・保存する。画面を離れると消える。
 export function BookletGenerator({ occasionId, plan }: { occasionId: number; plan: BookletPlan }) {
   const router = useRouter();
@@ -22,6 +31,8 @@ export function BookletGenerator({ occasionId, plan }: { occasionId: number; pla
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [departments, setDepartments] = useState("");
+  const [preface, setPreface] = useState(DEFAULT_PREFACE);
 
   // 作り直したときと、画面を離れたときに、前の URL を解放する。
   const url = result?.url;
@@ -35,7 +46,7 @@ export function BookletGenerator({ occasionId, plan }: { occasionId: number; pla
   function generate(skipConfirmed: boolean) {
     setError(null);
     startTransition(async () => {
-      const res = await callAction(() => generateSummaryBookletAction(occasionId, { skipConfirmed }));
+      const res = await callAction(() => generateSummaryBookletAction(occasionId, { skipConfirmed, departments, preface }));
       if (!res) {
         setError(UNREACHABLE_MESSAGE);
         return;
@@ -69,6 +80,17 @@ export function BookletGenerator({ occasionId, plan }: { occasionId: number; pla
   return (
     <div className="mt-4 flex flex-col gap-4">
       {error && <InlineNotice tone="danger">{error}</InlineNotice>}
+
+      <Card>
+        <SectionHeading>表紙とはじめに</SectionHeading>
+        <p className="mb-3 text-xs text-slate-500">入力した内容は保存されません。画面を開き直すと元に戻ります。</p>
+        <FormField label="表紙に載せる学科名" htmlFor="booklet-departments" hint="1行に1学科。空欄なら表紙に載せません。">
+          <textarea id="booklet-departments" rows={2} className={fieldClassName} value={departments} onChange={(e) => setDepartments(e.target.value)} />
+        </FormField>
+        <FormField label="はじめに" htmlFor="booklet-preface" hint="日程などを書き足せます。空欄にすると、このページは作りません。">
+          <textarea id="booklet-preface" rows={10} className={fieldClassName} value={preface} onChange={(e) => setPreface(e.target.value)} />
+        </FormField>
+      </Card>
 
       {result ? (
         <Card>

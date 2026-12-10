@@ -9,7 +9,8 @@ import { bookletTeamSelect, toBookletTeam, toExtraSections } from "@/lib/data/su
 // 並びは発表順（presentations.display_order）の昇順。発表順が未設定のチームは、末尾にチーム名順で並べる（04 SC-11・H-51 (a) の行）。
 // 生成のたびに、その時点の概要と発表順から作って返す。生成した PDF の保存も、生成日時の記録もしない（decisions.md 2026-10-22）。
 // スキップするチームがあるときは、先生の了承（skipConfirmed）が要る（requirements.md §3-3）。全チームが未提出のときは、束ねるものが無いので生成しない。
-// 目次とページ番号は、PDF の側で入れる（decisions.md 2026-11-24。pdf/summary-booklet.tsx）。結果の欄のページ数は、目次の分を含む PDF のページ数。
+// 表紙・はじめに・目次・ページ番号・裏表紙は、PDF の側で入れる（decisions.md 2026-11-24・2026-12-10。pdf/summary-booklet.tsx）。結果の欄のページ数は、PDF 全体のページ数。
+// 学科名と「はじめに」の文は、生成のたびに画面から受け取り、保存しない。表紙などの日付は発表会の開催日で、未設定なら生成した日。
 // 認可の一次防衛線はここに置く（先生だけ）。
 
 type Db = Pick<PrismaClient, "eventOccasion" | "presentation">;
@@ -28,7 +29,7 @@ export type BookletPlanItem = { teamId: number; teamName: string; workTitle: str
 
 export type BookletPlan = { included: BookletPlanItem[]; skipped: BookletPlanItem[] };
 
-type Loaded = { plan: BookletPlan; teams: Map<number, BookletTeam>; fileName: string };
+type Loaded = { plan: BookletPlan; teams: Map<number, BookletTeam>; fileName: string; fiscalYear: number; eventDate: Date | null };
 
 function compareTeamName(a: string, b: string) {
   return a.localeCompare(b, "ja");
@@ -48,7 +49,7 @@ function byBookletOrder(a: BookletPlanItem, b: BookletPlanItem) {
 async function load(db: Db, actor: Actor, occasionId: number, withContent: boolean): Promise<Loaded> {
   if (actor.role !== "teacher") throw new BookletError("forbidden");
   if (!isId(occasionId)) throw new BookletError("invalid_input");
-  const occasion = await db.eventOccasion.findUnique({ where: { id: occasionId }, select: { kind: true, fiscalYear: { select: { year: true } } } });
+  const occasion = await db.eventOccasion.findUnique({ where: { id: occasionId }, select: { kind: true, eventDate: true, fiscalYear: { select: { year: true } } } });
   if (!occasion) throw new BookletError("occasion_not_found");
 
   const rows = await db.presentation.findMany({
@@ -100,7 +101,13 @@ async function load(db: Db, actor: Actor, occasionId: number, withContent: boole
   }
   // 名前は H-50 の先行方針（<年度>_<発表会名>_概要集.pdf・生成の日時を入れない）。発表会名は、本実装の画面と同じく種別から作る（名称の列は無い：H-63）。
   const fileName = `${occasion.fiscalYear.year}_${occasion.kind}発表会_概要集.pdf`;
-  return { plan: { included: included.toSorted(byBookletOrder), skipped: skipped.toSorted(byBookletOrder) }, teams, fileName };
+  return {
+    plan: { included: included.toSorted(byBookletOrder), skipped: skipped.toSorted(byBookletOrder) },
+    teams,
+    fileName,
+    fiscalYear: occasion.fiscalYear.year,
+    eventDate: occasion.eventDate,
+  };
 }
 
 // 生成の前の「この順で束ねます」の一覧（入るチーム・スキップするチーム）。
@@ -110,12 +117,31 @@ export async function getSummaryBookletPlan(db: Db, actor: Actor, occasionId: nu
 
 export type SummaryBooklet = BookletPlan & { pdf: Buffer; pageCount: number; fileName: string };
 
+// eventDate は日付だけの列で、UTC の 0 時として読まれる。生成した日は日本時間の日付にする。
+function bookletDate(eventDate: Date | null) {
+  const date = eventDate ?? new Date(Date.now() + 9 * 60 * 60 * 1000);
+  return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+}
+
+export type BookletOptions = {
+  skipConfirmed: boolean;
+  // 学科名。1 行に 1 つ。空なら表紙に出さない。
+  departments?: string;
+  // 「はじめに」の本文。空ならそのページを作らない。
+  preface?: string;
+};
+
 // 結果の欄（ファイル名・ページ数・入ったチーム・スキップしたチーム）と PDF は、同じ 1 回の読み込みから作る（04 SC-11）。ファイル名は H-50 の先行方針で仮置き。
-export async function generateSummaryBooklet(db: Db, actor: Actor, occasionId: number, options: { skipConfirmed: boolean }): Promise<SummaryBooklet> {
-  const { plan, teams, fileName } = await load(db, actor, occasionId, true);
+export async function generateSummaryBooklet(db: Db, actor: Actor, occasionId: number, options: BookletOptions): Promise<SummaryBooklet> {
+  const { plan, teams, fileName, fiscalYear, eventDate } = await load(db, actor, occasionId, true);
   if (plan.included.length === 0) throw new BookletError("nothing_to_bundle");
   if (plan.skipped.length > 0 && !options.skipConfirmed) throw new BookletError("skip_not_confirmed");
   const ordered = plan.included.map((item) => teams.get(item.teamId)!);
-  const { pdf, pageCount } = await renderSummaryBooklet(ordered);
+  const { pdf, pageCount } = await renderSummaryBooklet(ordered, {
+    fiscalYear,
+    date: bookletDate(eventDate),
+    departments: (options.departments ?? "").split("\n").map((line) => line.trim()).filter(Boolean),
+    preface: options.preface ?? "",
+  });
   return { ...plan, pdf, pageCount, fileName };
 }

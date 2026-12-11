@@ -119,8 +119,8 @@ export default async function SummaryPage({ params }: { params: Promise<{ announ
         }}
       />
 
-      <Link href={`/announcements/${occasion.id}`} className="mt-6 inline-block text-sm text-brand-600 hover:underline">
-        ← 発表会の詳細へ戻る
+      <Link href="/" className="mt-6 inline-block text-sm text-brand-600 hover:underline">
+        ← ホームへ戻る
       </Link>
     </div>
   );

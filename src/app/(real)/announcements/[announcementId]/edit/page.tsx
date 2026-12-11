@@ -16,7 +16,7 @@ import { SlotList } from "./SlotList";
 // 対応: docs/design/04-screen.md SC-05（発表会編集・T のみ）／docs/requirements.md §3-1。Issue #184（モックの画面を本番仕様にする）。
 // データは data 層（getOccasion・listMaterialSlots と、日程・資料枠の Action）、ユーザーは requireSessionUser から読む。画面で権限や値の規則を判定しない。
 // 出すもの: 開催日の編集、資料枠（種類・必須／任意・締切・テンプレートのリンク）の追加・編集・削除。保存は、日程と資料枠ごと。
-// 先生以外は、関数が forbidden で拒む。拒否されたときは、案内だけを出す。
+// 先生以外は、関数が forbidden で拒む。拒否されたときは、パンくずと見出しと案内を出す。
 // 含めない:
 //   - 発表会名の編集：event_occasions に名称の列が無い（H-63 の決着まで。禁則 1）。発表会の名前は、種別から作る表示（SC-04 と同じ）。
 //   - 発表会に 1 つの「提出締切」：締切は資料枠ごと（H-61 の決着）。モックにあった発表会の締切欄は置かない。
@@ -32,6 +32,17 @@ export default async function OccasionEditPage({ params }: { params: Promise<{ a
   const occasion = id !== null ? await getOccasion(prisma, actor, id) : null;
   if (!occasion) notFound();
   const title = `${occasion.kind}発表会`;
+  const breadcrumbs = (
+    <Breadcrumbs
+      items={[
+        { label: "ホーム", href: "/" },
+        { label: "発表会一覧", href: "/announcements" },
+        { label: title, href: `/announcements/${occasion.id}` },
+        { label: "編集" },
+      ]}
+    />
+  );
+  const header = <PageHeader eyebrow="発表会編集" title={title} meta={<PhaseBadge phase={occasion.kind as AnnouncementPhase} />} />;
 
   let slots;
   try {
@@ -40,7 +51,11 @@ export default async function OccasionEditPage({ params }: { params: Promise<{ a
     if (e instanceof SlotError && e.code === "forbidden") {
       return (
         <div className="mx-auto max-w-2xl">
-          <InlineNotice tone="info">この操作は先生のみ行えます。</InlineNotice>
+          {breadcrumbs}
+          {header}
+          <div className="mt-6">
+            <InlineNotice tone="info">この操作は先生のみ行えます。</InlineNotice>
+          </div>
         </div>
       );
     }
@@ -50,15 +65,8 @@ export default async function OccasionEditPage({ params }: { params: Promise<{ a
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Breadcrumbs
-        items={[
-          { label: "ホーム", href: "/" },
-          { label: "発表会一覧", href: "/announcements" },
-          { label: title, href: `/announcements/${occasion.id}` },
-          { label: "編集" },
-        ]}
-      />
-      <PageHeader eyebrow="発表会編集" title={title} meta={<PhaseBadge phase={occasion.kind as AnnouncementPhase} />} />
+      {breadcrumbs}
+      {header}
 
       <div className="mt-6 flex flex-col gap-8">
         <section>

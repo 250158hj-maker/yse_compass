@@ -392,7 +392,7 @@ describeDb("プレビューと概要集は、同じ入力から同じ紙面に�
       const preview = await readPdfText(await previewSummary(db, s.a.actor, s.a.teamId, s.occasionId, input));
       const booklet = await readPdfText((await generateSummaryBooklet(db, teacher, s.occasionId, { skipConfirmed: true })).pdf);
 
-      const page = booklet[1].items.filter((item) => item.y > 40);
+      const page = booklet[2].items.filter((item) => item.y > 40);
       expect(page).toEqual(preview[0].items);
       const printed = page.map((item) => item.str).join("");
       for (const word of ["作品の名前", "IG21", "A9881", "山田太郎・佐藤", "自由な本文", "結び"]) expect(printed).toContain(word);

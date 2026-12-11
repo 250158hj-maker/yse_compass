@@ -3,12 +3,13 @@ import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } f
 import { PDFDocument } from "pdf-lib";
 import type { ExtraSection, ImagePlacement } from "@/lib/data/summaries";
 
-// 対応: docs/requirements.md §3-3（概要集の生成）・design/05-output.md 5-1（目次とページ番号）・5-2（概要ページの統一レイアウト）・5-4（生成手段：純粋 JS の PDF ライブラリ）。
+// 対応: docs/requirements.md §3-3（概要集の生成）・design/05-output.md 5-1（目次とページ番号・前後のページ）・5-2（概要ページの統一レイアウト）・5-4（生成手段：純粋 JS の PDF ライブラリ）。
 // 寸法・字体・節の順序は、5-2 の仮置き（決定ではない）のとおり。決着したら変わる箇所は、5-2 の「決着したときに変わる箇所」の表。
 // 先行方針で組んでいる（open-questions.md H-69）:
 //   ④ 芯の欄（はじめに・作品概要・開発環境・終わりに）が空のときは、節ごと出さない（既定なし。(a) を仮に採った。紙面は詰まる）。
 //   ① 発表番号は紙面に出さない（出すかどうかが既定なし）。
-//   ⑦⑧ 目次・ページ番号の形は決定（decisions.md 2026-11-24）。字の大きさ・行の間隔は仮置き（決定行が実装の担当に任せた）。
+//   ⑦ 目次の形は決定（decisions.md 2026-11-24）。字の大きさ・行の間隔は仮置き（決定行が実装の担当に任せた）。
+// 並びは、表紙・はじめに・目次（下に注意書き）・チームの概要・裏表紙（decisions.md 2026-12-10 の概要集の前後のページの行）。裏表紙のロゴは画像が無いので、校名の文字で置いている。
 // decisions.md 2026-11-30 の概要ページの形の行:
 //   ① 画像は、保存した位置と大きさ（紙面の左上を原点とする pt）に置く。② 1 チームの概要は A4 の 1 ページにし、はみ出した文字と画像は切る。
 //   ③ SC-10 のプレビューも、この部品で組んだ 1 ページ（renderSummaryPreview）。
@@ -17,8 +18,8 @@ import type { ExtraSection, ImagePlacement } from "@/lib/data/summaries";
 //   文字は、改ページの位置＝本文の領域（ヘッダの下〜下の余白の上）の下端で切れる（open-questions.md H-80 ① (c) の既定）。
 // H-80 の既定で組んでいる：① 画像は文字の上、並びの後ろを上に描く。② objectFit は contain。③ 紙面の外の値もそのまま置き、紙面の端で切る。
 //   ① (c) は、ページ番号だけを画像の上に描き、ヘッダは画像に覆われうる（ヘッダを上に描くには、作品名の行数で変わる高さを固定する必要がある。12/18 に向けてはこの形と、PR #385 の review thread で 05 の主担当が返した）。
-// ページ番号は、捨てたページを数えないように、react-pdf に数えさせず、組む側で振る（目次は目次の中の番号、チーム i は「目次のページ数＋i＋1」）。
-// 目次の番号は、2 回組んで合わせる（1 回目で目次のページ数を数え、2 回目で番号を入れる）。目次のページ数が変われば、その生成では番号の欄を落とす（decisions.md 2026-11-24 ④）。
+// ページ番号はチームのページだけに、最初のチームを 1 として出す（decisions.md 2026-12-10）。捨てたページを数えないように、react-pdf に数えさせず、組む側で振る。
+// 番号は前に置くページの数に左右されないので、1 回で組む。
 
 export type BookletTeam = {
   className: string;
@@ -35,6 +36,24 @@ export type BookletTeam = {
   // 並びの順（display_order の昇順）。縮めた JPEG のバイト列と、紙面の上の位置と大きさ。後ろの画像ほど上に描く。
   images: (ImagePlacement & { data: Uint8Array })[];
 };
+
+// 表紙・はじめに・注意書きの日付と、先生が生成のたびに入れる文（保存しない）。
+export type BookletFront = {
+  fiscalYear: number;
+  date: { year: number; month: number; day: number };
+  departments: string[];
+  // 空白だけなら、はじめにのページを作らない。
+  preface: string;
+};
+
+const SCHOOL_NAME = "横浜システム工学院専門学校";
+const COMMITTEE_NAME = "YSE 卒業制作実行委員会";
+const CONTACT_LINES = [
+  `学校法人 YSE 学園 ${SCHOOL_NAME}`,
+  "〒241-0826 横浜市旭区東希望が丘 128-4",
+  "TEL 045-367-1881　FAX 045-366-3633",
+  "https://www.yse.ac.jp/",
+];
 
 const FONT_FAMILY = "NotoSansJP";
 const FONT_DIR = path.join(process.cwd(), "node_modules", "@expo-google-fonts", "noto-sans-jp");
@@ -87,6 +106,18 @@ const styles = StyleSheet.create({
   tocTeam: { width: "35%", paddingRight: 8 },
   tocWork: { flex: 1, paddingRight: 8 },
   tocPage: { width: 30, textAlign: "right" },
+  notes: { marginTop: 28, fontSize: 9, lineHeight: 1.7 },
+  contact: { marginTop: 10, paddingLeft: 12 },
+  cover: { fontFamily: FONT_FAMILY, padding: 50, color: "#000000", textAlign: "center" },
+  coverYear: { fontSize: 16, marginTop: 120 },
+  coverTitle: { fontSize: 30, fontWeight: 700, marginTop: 28 },
+  coverDepartments: { fontSize: 15, marginTop: 72, lineHeight: 1.8 },
+  coverFooter: { position: "absolute", bottom: 90, left: 50, right: 50 },
+  coverDate: { fontSize: 14, marginBottom: 14 },
+  coverSchool: { fontSize: 17, fontWeight: 700 },
+  prefaceBody: { fontSize: 11, lineHeight: 2, marginTop: 14 },
+  signature: { marginTop: 36, fontSize: 11, lineHeight: 1.8, textAlign: "right" },
+  backSchool: { position: "absolute", bottom: 60, left: 50, right: 50, textAlign: "center", fontSize: 16, fontWeight: 700 },
 });
 
 type Section = { heading: string; body: string };
@@ -113,15 +144,43 @@ function SectionView({ section }: { section: Section }) {
   );
 }
 
-// 目次のページは目次の中の番号（目次は捨てないので、react-pdf の番号のまま）。概要ページは組む側で振った番号（null なら出さない：プレビュー）。
-function PageNumber({ value }: { value?: number | null }) {
-  if (value === null) return null;
-  return <Text fixed style={styles.pageNumber} render={({ pageNumber }) => String(value ?? pageNumber)} />;
+const japaneseDate = ({ year, month, day }: BookletFront["date"]) => `${year}年${month}月${day}日`;
+
+function CoverPage({ front }: { front: BookletFront }) {
+  return (
+    <Page size="A4" style={styles.cover}>
+      <Text style={styles.coverYear}>
+        令和{front.fiscalYear - 2018}年度（{front.fiscalYear}年度）
+      </Text>
+      <Text style={styles.coverTitle}>卒業制作発表会</Text>
+      <Text style={styles.coverTitle}>作品概要集</Text>
+      {front.departments.length > 0 && <Text style={styles.coverDepartments}>{front.departments.join("\n")}</Text>}
+      <View style={styles.coverFooter}>
+        <Text style={styles.coverDate}>{japaneseDate(front.date)}</Text>
+        <Text style={styles.coverSchool}>{SCHOOL_NAME}</Text>
+      </View>
+    </Page>
+  );
+}
+
+function PrefacePage({ front }: { front: BookletFront }) {
+  const { year, month, day } = front.date;
+  return (
+    <Page size="A4" style={styles.page}>
+      <Text style={styles.tocTitle}>はじめに</Text>
+      <Text style={styles.prefaceBody}>{front.preface.trim()}</Text>
+      <View style={styles.signature} wrap={false}>
+        <Text>
+          {year}.{month}.{day}
+        </Text>
+        <Text>{COMMITTEE_NAME}</Text>
+      </View>
+    </Page>
+  );
 }
 
 // 作品名が未設定のチームは、チーム名で埋めず空ける（目次にはチーム名の欄が別にある：decisions.md 2026-11-24 ②）。
-// 番号の欄は、tocStartPages が null のときだけ出さない（番号が合わなかった生成）。
-function TocPage({ teams, tocStartPages }: { teams: BookletTeam[]; tocStartPages: number[] | null }) {
+function TocPage({ teams, date }: { teams: BookletTeam[]; date: BookletFront["date"] }) {
   return (
     <Page size="A4" style={styles.page}>
       <Text style={styles.tocTitle}>目次</Text>
@@ -129,12 +188,35 @@ function TocPage({ teams, tocStartPages }: { teams: BookletTeam[]; tocStartPages
         <View key={i} style={styles.tocRow} wrap={false}>
           <Text style={styles.tocTeam}>{team.teamName}</Text>
           <Text style={styles.tocWork}>{team.workTitle ?? ""}</Text>
-          {tocStartPages && <Text style={styles.tocPage}>{tocStartPages[i]}</Text>}
+          <Text style={styles.tocPage}>{i + 1}</Text>
         </View>
       ))}
-      <PageNumber />
+      <View style={styles.notes} wrap={false}>
+        <Text>◆本冊子中、全ての製品名又はサービス名は、各社の登録商標又は商標です。</Text>
+        <Text>◆本冊子の記述は{japaneseDate(date)}現在のものです。</Text>
+        <Text>◆本冊子へのお問い合わせは、下記にお寄せください。</Text>
+        <View style={styles.contact}>
+          {CONTACT_LINES.map((line) => (
+            <Text key={line}>{line}</Text>
+          ))}
+        </View>
+      </View>
     </Page>
   );
+}
+
+function BackCoverPage() {
+  return (
+    <Page size="A4" style={styles.cover}>
+      <Text style={styles.backSchool}>{SCHOOL_NAME}</Text>
+    </Page>
+  );
+}
+
+// 概要ページの番号（null なら出さない：プレビュー）。
+function PageNumber({ value }: { value: number | null }) {
+  if (value === null) return null;
+  return <Text fixed style={styles.pageNumber} render={() => String(value)} />;
 }
 
 // 1 チーム分。改ページありで組み、2 ページ目以降は組んだあとで捨てる（ファイル冒頭の注）。
@@ -174,88 +256,51 @@ function TeamPage({ team, pageNumber, onFirstPage }: { team: BookletTeam; pageNu
   );
 }
 
-// 1 回組む。starts[i] は、i 番目のチームの最初のページの番号（捨てる前の、目次を含む通しの番号）。
-// 組んだあとに event loop を 1 回譲る。譲らないと、画像の Buffer の回収が次の 1 周まで遅れ、1 回組むごとに約 10MB（20 チーム・画像 2 枚）増える
-// （開発 PC で測定：譲れば増えない。PR #348 の review thread。サーバーでの測定は H-53 ⑦）。
-async function renderPass(teams: BookletTeam[], numbers: number[] | null, tocStartPages: number[] | null): Promise<{ pdf: Buffer; starts: number[] }> {
+export type RenderedBooklet = {
+  pdf: Buffer;
+  // 表紙・はじめに・目次・裏表紙を含む。
+  pageCount: number;
+};
+
+export async function renderSummaryBooklet(teams: BookletTeam[], front: BookletFront): Promise<RenderedBooklet> {
+  registerFont();
+  // starts[i] は、i 番目のチームの最初のページが、捨てる前の PDF の何ページ目か（1 始まり）。
   const starts = teams.map(() => 0);
-  const pdf = await renderToBuffer(
+  const rendered = await renderToBuffer(
     <Document title="概要集" language="ja">
-      <TocPage teams={teams} tocStartPages={tocStartPages} />
+      <CoverPage front={front} />
+      {front.preface.trim() !== "" && <PrefacePage front={front} />}
+      <TocPage teams={teams} date={front.date} />
       {teams.map((team, i) => (
         <TeamPage
           key={i}
           team={team}
-          pageNumber={numbers ? numbers[i] : 0}
+          pageNumber={i + 1}
           onFirstPage={(pageNumber) => {
             starts[i] = pageNumber;
           }}
         />
       ))}
+      <BackCoverPage />
     </Document>,
   );
+  // 組んだあとに event loop を 1 回譲る。譲らないと、画像の Buffer の回収が次の生成まで遅れる
+  // （開発 PC で測定：譲れば増えない。PR #348 の review thread。サーバーでの測定は H-53 ⑦）。
   await new Promise<void>((resolve) => setImmediate(resolve));
-  return { pdf, starts };
+  return keepFirstPages(rendered, starts);
 }
 
-// 1 回組む。numbers はチームのページに印字する番号（null なら仮の 0）、tocStartPages は目次の番号の欄（null なら欄を出さない）。
-export type BookletPass = (numbers: number[] | null, tocStartPages: number[] | null) => Promise<{ pdf: Buffer; starts: number[] }>;
-
-export type RenderedBooklet = {
-  pdf: Buffer;
-  // 目次を含む。
-  pageCount: number;
-  // 各チームのページの番号（入れたチームの順）。
-  teamStartPages: number[];
-  // 目次のページ数が 2 回の組みで変わり、番号の欄を落として組んだとき true。
-  tocNumbersDropped: boolean;
-};
-
-// 組んだ PDF の、目次のページ数（最初のチームのページの手前まで）。最初のページの番号は 2 以上で、チームごとに増える。
-// 目印（TeamPage の marker）が一度も呼ばれず 0 のままなら、数えられないので null。
-function tocPageCount(starts: number[]): number | null {
-  const plausible = starts.every((n, i) => n >= 2 && (i === 0 || n > starts[i - 1]));
-  return plausible ? starts[0] - 1 : null;
-}
-
-const numbersAfter = (tocPages: number, teamCount: number) => Array.from({ length: teamCount }, (_, i) => tocPages + i + 1);
-
-// 目次と、各チームの 1 ページ目だけを残す。
-async function keepFirstPages(pdf: Buffer, tocPages: number, starts: number[]): Promise<Buffer> {
+// チームより前のページ・各チームの 1 ページ目・裏表紙（最後のページ）だけを残す。
+// 目印（TeamPage の marker）が一度も呼ばれず 0 のままなら、どのページを残すか分からないので失敗にする。
+async function keepFirstPages(pdf: Buffer, starts: number[]): Promise<RenderedBooklet> {
+  if (!starts.every((n, i) => n >= 2 && (i === 0 || n > starts[i - 1]))) throw new Error("概要集のページを数えられなかった");
   const source = await PDFDocument.load(pdf);
   const target = await PDFDocument.create();
   target.setTitle("概要集");
   target.setLanguage("ja");
-  const indices = [...Array.from({ length: tocPages }, (_, i) => i), ...starts.map((n) => n - 1)];
+  const indices = [...Array.from({ length: starts[0] - 1 }, (_, i) => i), ...starts.map((n) => n - 1), source.getPageCount() - 1];
   for (const page of await target.copyPages(source, indices)) target.addPage(page);
-  return Buffer.from(await target.save());
-}
-
-// 目次の番号の合わせ方（decisions.md 2026-11-24 ③④）。pass は、テストで「合わない」場合を作るために引数にしている。
-// 番号の欄は固定幅なので、番号を入れても目次のページ数はふつう変わらない（実物では変わる場合を作れなかった）。変われば、番号の欄を落として組み直す。
-export async function composeBooklet(pass: BookletPass, teamCount: number): Promise<RenderedBooklet> {
-  const counted = await pass(null, Array.from({ length: teamCount }, () => 0));
-  const tocPages = tocPageCount(counted.starts);
-  if (tocPages !== null) {
-    const numbers = numbersAfter(tocPages, teamCount);
-    const numbered = await pass(numbers, numbers);
-    if (tocPageCount(numbered.starts) === tocPages) {
-      return { pdf: await keepFirstPages(numbered.pdf, tocPages, numbered.starts), pageCount: tocPages + teamCount, teamStartPages: numbers, tocNumbersDropped: false };
-    }
-  }
-  // 番号の欄を落とすと、目次のページ数がまた変わりうるので、数えてから番号を入れて組む。
-  const plain = await pass(null, null);
-  const plainToc = tocPageCount(plain.starts);
-  if (plainToc === null) throw new Error("概要集のページを数えられなかった");
-  const numbers = numbersAfter(plainToc, teamCount);
-  const final = await pass(numbers, null);
-  if (tocPageCount(final.starts) !== plainToc) throw new Error("概要集のページを数えられなかった");
-  return { pdf: await keepFirstPages(final.pdf, plainToc, final.starts), pageCount: plainToc + teamCount, teamStartPages: numbers, tocNumbersDropped: true };
-}
-
-export async function renderSummaryBooklet(teams: BookletTeam[]): Promise<RenderedBooklet> {
-  registerFont();
-  return composeBooklet((numbers, tocStartPages) => renderPass(teams, numbers, tocStartPages), teams.length);
+  return { pdf: Buffer.from(await target.save()), pageCount: indices.length };
 }
 
 // SC-10 のプレビュー：そのチームの 1 ページだけ（目次なし・ページ番号なし。番号は概要集の中の位置で決まるため）。

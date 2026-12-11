@@ -19,6 +19,7 @@ import { SubmissionError } from "@/lib/data/submissions";
 import { getTeam } from "@/lib/data/teams";
 import { formatDateTime } from "@/lib/format";
 import { parseId } from "@/lib/ids";
+import { neighbors } from "@/lib/neighbors";
 import { prisma } from "@/lib/prisma";
 import type { AnnouncementPhase } from "@/lib/types";
 import { isValidUrl } from "@/lib/url";
@@ -125,11 +126,16 @@ export default async function PresentationDetailPage({ params }: { params: Promi
   }
 
   // 発表順で隣のチーム。先頭と末尾では、無いほうを出さない。
-  const list = await listOccasionPresentations(prisma, actor, occasion.id);
+  // 2 つの呼び出しの間に年度がアーカイブされたときは、上のコメントの読み込みと同じく、見つからない画面にする。
+  let list;
+  try {
+    list = await listOccasionPresentations(prisma, actor, occasion.id);
+  } catch (e) {
+    if (e instanceof SubmissionError && e.code === "occasion_not_found") notFound();
+    throw e;
+  }
   const teams = list.kind === "list" ? list.presentations : [];
-  const index = teams.findIndex((p) => p.teamId === teamIdNum);
-  const prev = index > 0 ? teams[index - 1] : null;
-  const next = index >= 0 ? (teams[index + 1] ?? null) : null;
+  const { index, prev, next } = neighbors(teams, (p) => p.teamId === teamIdNum);
   // 見た目はチーム名の長さで変わらないようにする。行き先の名前は、マウスを乗せたときと読み上げで分かるようにする。
   // 端では、無いほうの場所を空けて、番号が真ん中から動かないようにする。
   const neighbor = (target: (typeof teams)[number] | null, label: string, spoken: string) => {

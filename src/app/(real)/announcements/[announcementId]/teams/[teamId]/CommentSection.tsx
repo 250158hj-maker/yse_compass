@@ -264,7 +264,7 @@ export function CommentSection({ teamId, occasionId, data }: { teamId: number; o
 
               {comment.canReply && replyingId === comment.id && (
                 <form
-                  className="ml-11 mt-3 flex gap-2"
+                  className="ml-11 mt-3 flex items-end gap-2"
                   onSubmit={(e) => {
                     e.preventDefault();
                     reply(comment.id);
@@ -275,19 +275,20 @@ export function CommentSection({ teamId, occasionId, data }: { teamId: number; o
                   </label>
                   <textarea
                     id={`reply-${comment.id}`}
-                    className={fieldClassName}
-                    rows={1}
+                    // 改行した分だけ欄を伸ばす（対応していないブラウザは rows で、対応しているブラウザは field-sizing で）。
+                    className={`${fieldClassName} field-sizing-content max-h-40`}
+                    rows={Math.min(6, replyDraft.split("\n").length)}
                     placeholder="返信を入力"
                     value={replyDraft}
                     onChange={(e) => setReplyDraft(e.target.value)}
-                    // Enter で送信、Shift+Enter で改行。日本語の変換を決める Enter では送らない。
+                    // Enter で送信、Shift+Enter で改行。日本語の変換を決める Enter では送らない（Safari は、その Enter で isComposing が false になるので、keyCode も見る）。
                     onKeyDown={(e) => {
-                      if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+                      if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
                       e.preventDefault();
                       if (replyDraft.trim() && !pending) reply(comment.id);
                     }}
                   />
-                  <Button type="submit" variant="primary" disabled={!replyDraft.trim() || pending}>
+                  <Button type="submit" variant="primary" className="shrink-0 whitespace-nowrap" disabled={!replyDraft.trim() || pending}>
                     送信
                   </Button>
                 </form>

@@ -24,7 +24,7 @@ import { isValidUrl } from "@/lib/url";
 // データは data 層（getCurrentYearOccasions・getOwnTeam・listOwnSlots・getSubmissionSummaries・getTimetable）、ユーザーは requireSessionUser から読む。
 // 画面で、自チームの探索・遅延・必須の未提出・提出率・「いま発表中」の判定をしない（関数が返す値をそのまま写す）。
 // 出すもの:
-//   - 生徒（自チームに結びついている人）: 自チーム、発表会ごとのカード（資料枠の行〔概要の枠を含む。必須／任意・締切・提出状況・遅延・締切超過・必須の未提出の強調・締切後に差し替えたときの最終更新・テンプレート〕と、「プレゼン資料を提出」「概要を入力」の 2 ボタン）。
+//   - 生徒（自チームに結びついている人）: 自チーム、発表会ごとのカード（資料枠の行〔概要の枠を含む。必須／任意・締切・提出状況・遅延・締切超過・必須の未提出の強調・締切後に差し替えたときの最終更新・テンプレート〕と、「プレゼン資料を提出」「概要を入力」の 2 ボタン、発表会の詳細〔SC-04〕への導線）。
 //   - 生徒（結びついていない人）: 結びつけを先生に頼む案内と、発表会一覧へのリンク。
 //   - 先生: 発表会ごとの提出率（SC-03 と同じ関数の結果）と、発表会の詳細・提出状況一覧・タイムテーブル（SC-07）・発表会一覧・チーム一覧・年度管理への導線。
 //   - 全員: 「いま発表中のチーム」（current_presentation_id が設定されている発表会について。H-44 の先行方針）。行き先は発表詳細（SC-12）。
@@ -190,6 +190,9 @@ export default async function HomePage() {
                         </Link>
                         <Link href={`/announcements/${o.id}/teams/${own.team.id}/summary`} className={buttonClassName("secondary")}>
                           概要を入力
+                        </Link>
+                        <Link href={`/announcements/${o.id}`} className={buttonClassName("secondary")}>
+                          発表会の詳細
                         </Link>
                       </div>
                     </Card>

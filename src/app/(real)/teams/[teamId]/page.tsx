@@ -8,6 +8,7 @@ import { SectionHeading } from "@/components/ui/SectionHeading";
 import { requireSessionUser } from "@/lib/auth/session";
 import { SubmissionError } from "@/lib/data/submissions";
 import { listTeamOccasionStatuses } from "@/lib/data/team-occasions";
+import { getMemberLinks } from "@/lib/data/member-link";
 import { getTeam } from "@/lib/data/teams";
 import { parseId } from "@/lib/ids";
 import { prisma } from "@/lib/prisma";
@@ -17,7 +18,8 @@ import { MembersEditor, TeamInfoForm } from "./TeamEditor";
 // 対応: docs/design/04-screen.md SC-14（チーム詳細）の、チーム情報と先生の編集（チーム名・作品名の編集・メンバー編集・リーダー指定）だけ。Issue #184。
 // 見た目はモックの 2 列の枠（左：チーム情報、右：メンバー）。先生の編集は、同じ枠の中に収める。
 // 発表会ごとの提出状況（縦断ビュー）は、関数 listTeamOccasionStatuses が返した値を OccasionStatusSection に渡す。誰に提出状況を見せるかは関数が決める（decisions.md 2026-11-19）。
-// 含めない: 作品の説明（H-49・DB に列がない）、引き換えの判別と解除（H-25・H-42）、公開許可の設定パネル（時期が未決・H-44）。
+// 先生には、メンバーがアカウントに結ばれているかと、結ぶ・解除の操作を出す（decisions.md 2026-12-10）。
+// 含めない: 作品の説明（H-49・DB に列がない）、生徒本人が結ぶ画面（H-25）、公開許可の設定パネル（時期が未決・H-44）。
 export default async function TeamDetailPage({ params }: { params: Promise<{ teamId: string }> }) {
   const { teamId } = await params;
   const user = await requireSessionUser(`/teams/${teamId}`);
@@ -34,12 +36,13 @@ export default async function TeamDetailPage({ params }: { params: Promise<{ tea
   } catch (e) {
     if (!(e instanceof SubmissionError && (e.code === "forbidden" || e.code === "occasion_not_found"))) throw e;
   }
+  const links = isTeacher ? await getMemberLinks(prisma, { userId: user.id, role: user.role }, team.id) : null;
   const editable = {
     id: team.id,
     name: team.name,
     workTitle: team.work?.title ?? "",
     leaderMemberId: team.leaderMemberId,
-    members: team.members.map((m) => ({ id: m.id, name: m.name })),
+    members: team.members.map((m) => ({ id: m.id, name: m.name, accountEmail: links?.accounts[m.id] ?? null })),
   };
 
   return (
@@ -64,7 +67,7 @@ export default async function TeamDetailPage({ params }: { params: Promise<{ tea
           )}
           <div className={isTeacher ? "" : "md:col-span-3"}>
             {isTeacher ? (
-              <MembersEditor team={editable} />
+              <MembersEditor team={editable} candidates={links?.candidates ?? []} />
             ) : (
               <Card>
                 <SectionHeading>メンバー</SectionHeading>

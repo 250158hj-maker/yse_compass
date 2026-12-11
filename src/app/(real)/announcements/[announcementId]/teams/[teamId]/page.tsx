@@ -168,7 +168,7 @@ export default async function PresentationDetailPage({ params }: { params: Promi
       </section>
 
       {detail.summary && (
-        <section id="summary" className="mt-8 scroll-mt-4">
+        <section id="summary" className="mt-8 scroll-mt-20">
           <SectionHeading>概要</SectionHeading>
           <Card>
             <div className="flex flex-col gap-4">

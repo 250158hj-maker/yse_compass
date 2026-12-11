@@ -184,7 +184,7 @@ export function SummaryForm({
     <>
     {!expanded && notice}
     {lastUpdated}
-    <div ref={wrapRef} className={expanded ? "" : "lg:grid lg:grid-cols-2 lg:gap-8"}>
+    <div ref={wrapRef} className={`scroll-mt-20 ${expanded ? "" : "lg:grid lg:grid-cols-2 lg:gap-8"}`}>
     <form
       ref={formRef}
       className={expanded ? "hidden" : "mt-6 flex flex-col"}

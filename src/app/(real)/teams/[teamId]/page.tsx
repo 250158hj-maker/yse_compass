@@ -54,9 +54,10 @@ export default async function TeamDetailPage({ params }: { params: Promise<{ tea
         meta={<Badge tone="slate">{team.class.name}</Badge>}
       />
       <div className="mt-6 space-y-4">
+        {/* アーカイブ済みの年度の編集を塞がないのは、先行方針（H-55）。 */}
         {fiscalYear.isArchived && (
           <InlineNotice tone="warning">
-            この年度はアーカイブ済みです。編集はできます（アーカイブ済みの年度の編集を塞がないのは、先行方針〔H-55〕です）。
+            この年度はアーカイブ済みです。編集はできます。
           </InlineNotice>
         )}
         <div className="grid gap-6 md:grid-cols-3">

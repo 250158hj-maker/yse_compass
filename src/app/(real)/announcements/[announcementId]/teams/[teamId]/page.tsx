@@ -1,7 +1,9 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { Badge, PhaseBadge } from "@/components/ui/Badge";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
+import { buttonClassName } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { InlineNotice } from "@/components/ui/InlineNotice";
@@ -12,6 +14,7 @@ import { requireSessionUser } from "@/lib/auth/session";
 import { CommentError, listPresentationComments } from "@/lib/data/comments";
 import { getOccasion } from "@/lib/data/occasions";
 import { getPresentationDetail } from "@/lib/data/presentation-detail";
+import { listOccasionPresentations } from "@/lib/data/presentation-list";
 import { SubmissionError } from "@/lib/data/submissions";
 import { getTeam } from "@/lib/data/teams";
 import { formatDateTime } from "@/lib/format";
@@ -31,6 +34,7 @@ import { PresentationLikeButton } from "./LikeButtons";
 //   - 資料の「未提出」の行：関数は、提出済みのリンクだけを返す（04 の SC-12 のとおり）。
 // 概要の項目は、H-37 の先行方針（L2）のとおり（getPresentationDetail の戻り値は、H-37 が決着して項目が変わったら変わる）。並びは概要集の節の並び（05 の 5-2-3）。
 //   日時は「初回提出」だけ出す（資料の行と同じ基準。「最終更新」を出す条件〔締切後の差し替え〕は、概要については関数が返さない）。
+// 前・次のチームへの移動は、listOccasionPresentations の並び（タイムテーブルと同じ発表順）で隣を出す。一覧が返らない人（公開前の生徒）には出さない。
 // コメント・返信・編集と削除・いいね（発表とコメント）は、データ層（listPresentationComments）が返す canPost・canReply・canEdit・canDelete・canLike に従って出す。画面で権限の判定をしない。
 // モックの 3 状態（閲覧不可・閲覧＋コメント・投稿＋返信）のうち、閲覧不可は案内だけ、あとの 2 つは canReply の有無で分かれる。ラベルは付けない（decisions.md 2026-11-05）。返信の「先生」の印は、データ層が返信者のロールを返さないので出さない。
 
@@ -120,6 +124,24 @@ export default async function PresentationDetailPage({ params }: { params: Promi
     throw e;
   }
 
+  // 発表順で隣のチーム。先頭と末尾では、無いほうを出さない。
+  const list = await listOccasionPresentations(prisma, actor, occasion.id);
+  const teams = list.kind === "list" ? list.presentations : [];
+  const index = teams.findIndex((p) => p.teamId === teamIdNum);
+  const prev = index > 0 ? teams[index - 1] : null;
+  const next = index >= 0 ? (teams[index + 1] ?? null) : null;
+  // 見た目はチーム名の長さで変わらないようにする。行き先の名前は、マウスを乗せたときと読み上げで分かるようにする。
+  // 端では、無いほうの場所を空けて、番号が真ん中から動かないようにする。
+  const neighbor = (target: (typeof teams)[number] | null, label: string, spoken: string) => {
+    const className = buttonClassName("secondary", "whitespace-nowrap");
+    if (!target) return <span className={`invisible ${className}`} aria-hidden>{label}</span>;
+    return (
+      <Link href={`/announcements/${occasion.id}/teams/${target.teamId}`} className={className} title={target.teamName} aria-label={`${spoken}：${target.teamName}`}>
+        {label}
+      </Link>
+    );
+  };
+
   return (
     <div className="mx-auto max-w-4xl">
       {breadcrumbs}
@@ -134,6 +156,16 @@ export default async function PresentationDetailPage({ params }: { params: Promi
         />,
       )}
       {detail.members.length > 0 && <p className="mt-3 text-sm text-slate-600">メンバー：{detail.members.join("、")}</p>}
+
+      {(prev || next) && (
+        <nav aria-label="前後のチーム" className="mt-4 flex items-center justify-center gap-4">
+          {neighbor(prev, "← 前", "前のチーム")}
+          <span className="text-sm text-slate-500">
+            {index + 1} / {teams.length}
+          </span>
+          {neighbor(next, "次 →", "次のチーム")}
+        </nav>
+      )}
 
       <section className="mt-6">
         <SectionHeading>資料</SectionHeading>

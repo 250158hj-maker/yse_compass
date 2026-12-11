@@ -8,6 +8,7 @@ import { FormField, fieldClassName } from "@/components/ui/FormField";
 import { MaterialLink } from "@/components/ui/MaterialLink";
 import { InlineNotice } from "@/components/ui/InlineNotice";
 import { submitMaterialAction } from "@/lib/actions/submissions";
+import { useLeaveGuard } from "../summary/use-leave-guard";
 import { useSubmissionAction } from "./use-submission-action";
 
 // サーバー側で、日時は文字にし、テンプレートはリンクにしてよいものだけを渡す（画面では、時刻の比較も URL の判定もしない）。
@@ -30,6 +31,8 @@ export function SubmitCard({ teamId, slot }: { teamId: number; slot: SlotView })
   const [done, setDone] = useState<string | null>(null);
   const submitted = slot.submission !== null;
   const inputId = `url-${slot.id}`;
+  // 入力欄が、保存してある内容と違う間は、画面を離れる前に確かめる。
+  useLeaveGuard(url.trim() !== (slot.submission?.url ?? ""));
 
   return (
     <Card className="shadow-sm shadow-slate-900/5">

@@ -52,7 +52,7 @@ docker compose down -v     # 停止 + DB データも削除
 
 | 知りたいこと | 見るファイル |
 | --- | --- |
-| いつ・誰が・何を・どの順でやるか | [`pm/README.md`](pm/README.md) |
+| 進め方の手順書・Issue の書き方 | [`pm/README.md`](pm/README.md) |
 | 自分の担当のタスク | `gh issue list --assignee @me` |
 
 リポジトリでの作業ルール（正典マップ・禁則・役割分担）は [`CLAUDE.md`](CLAUDE.md) にある。

@@ -19,7 +19,7 @@ import { SubmitCard } from "./SubmitCard";
 // リンクの形式の確認も関数が行う（画面では確認しない）。
 // モックとの違い:
 //   - 見出しの「締切」は出さない（H-61 の決着：発表会の締切は出さず、締切は資料枠ごと。docs/decisions.md 2026-10-23）。各資料枠のカードに、その枠の締切を出す。
-//   - 「戻る」は、ブラウザの戻るではなく、発表会詳細へのリンクにする（止まる場所を決める）。
+//   - 「戻る」は、ブラウザの戻るではなく、決まった画面へのリンクにする（止まる場所を決める）。入口はホームなので、ホームへ戻る。自チームでない人への案内の画面だけは、発表会詳細へ戻る。
 // 追加:
 //   - 保存できたら、カードに「提出しました。」（差し替えは「リンクを保存しました。」）を出す。水戸さんの提案（#184・2026-11-06）で、04 の SC-09 には書かれていない。04 への追記は別の PR。
 // 含めない:
@@ -53,6 +53,11 @@ export default async function SubmitPage({ params }: { params: Promise<{ announc
   const backLink = (
     <Link href={`/announcements/${occasion.id}`} className="mt-6 inline-block text-sm text-brand-600 hover:underline">
       ← 発表会の詳細へ戻る
+    </Link>
+  );
+  const homeLink = (
+    <Link href="/" className="mt-6 inline-block text-sm text-brand-600 hover:underline">
+      ← ホームへ戻る
     </Link>
   );
 
@@ -111,7 +116,7 @@ export default async function SubmitPage({ params }: { params: Promise<{ announc
         )}
       </div>
 
-      {backLink}
+      {homeLink}
     </div>
   );
 }

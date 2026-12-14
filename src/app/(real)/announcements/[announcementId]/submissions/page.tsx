@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Badge, LateBadge, PhaseBadge, StatusBadge } from "@/components/ui/Badge";
+import { Badge, LateBadge, StatusBadge } from "@/components/ui/Badge";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { buttonClassName } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -14,12 +14,12 @@ import { SubmissionError } from "@/lib/data/submissions";
 import { formatDateTime } from "@/lib/format";
 import { parseId } from "@/lib/ids";
 import { prisma } from "@/lib/prisma";
-import type { AnnouncementPhase } from "@/lib/types";
 import { isValidUrl } from "@/lib/url";
 
 // 対応: docs/design/04-screen.md SC-06（提出状況一覧・マトリクス・T のみ）。Issue #184（モックの画面を本番仕様にする）。
 // 見た目はモックのまま、データは data 層（getSubmissionMatrix）、ユーザーは requireSessionUser から読む。画面で権限や集計の判定をしない。
-// 先生だけが読める（関数が先生以外を拒む）。拒否された場合は、案内だけを出す。
+// 先生だけが読める（関数が先生以外を拒む）。拒否された場合は、パンくずと見出しと案内を出す。
+// チーム名は、そのチームの発表詳細（SC-12）へのリンク。
 // セルは「未提出／提出済み」の 2 値に、遅延を別のバッジで重ねる（3 値に見せない：SC-06 のメモ）。遅延と最終更新日時を添えるかは、関数が返した値をそのまま写す。
 // 含めない:
 //   - 画面で必須の未提出を数えない・判定しない（#184 の方針）。件数・チームの強調・セルの強調・絞り込みは、関数が返した値（requiredMissing・hasRequiredMissing・isRequiredMissing）をそのまま使う。
@@ -47,6 +47,16 @@ export default async function SubmissionsPage({
   const occasion = id !== null ? await getOccasion(prisma, actor, id) : null;
   if (!occasion) notFound();
   const title = `${occasion.kind}発表会`;
+  const breadcrumbs = (
+    <Breadcrumbs
+      items={[
+        { label: "ホーム", href: "/" },
+        { label: "発表会一覧", href: "/announcements" },
+        { label: title, href: `/announcements/${occasion.id}` },
+        { label: "提出状況一覧" },
+      ]}
+    />
+  );
 
   // 先生以外は関数が forbidden で拒む。発表会が無い場合は notFound にする。
   let matrix;
@@ -56,7 +66,11 @@ export default async function SubmissionsPage({
     if (e instanceof SubmissionError && e.code === "forbidden") {
       return (
         <div className="mx-auto max-w-6xl">
-          <InlineNotice tone="info">この操作は先生のみ行えます。</InlineNotice>
+          {breadcrumbs}
+          <PageHeader title="提出状況一覧" meta={title} />
+          <div className="mt-6">
+            <InlineNotice tone="info">この操作は先生のみ行えます。</InlineNotice>
+          </div>
         </div>
       );
     }
@@ -69,14 +83,7 @@ export default async function SubmissionsPage({
 
   return (
     <div className="mx-auto max-w-6xl">
-      <Breadcrumbs
-        items={[
-          { label: "ホーム", href: "/" },
-          { label: "発表会一覧", href: "/announcements" },
-          { label: title, href: `/announcements/${occasion.id}` },
-          { label: "提出状況一覧" },
-        ]}
-      />
+      {breadcrumbs}
       <PageHeader
         title="提出状況一覧"
         meta={title}
@@ -122,10 +129,12 @@ export default async function SubmissionsPage({
               {rows.map((row) => (
                 <tr key={row.team.id} className="border-b border-slate-100 last:border-b-0 hover:bg-slate-50/60">
                   <td className="px-4 py-3 font-medium text-slate-900">
-                    <div className="flex items-center gap-2">
-                      <PhaseBadge phase={occasion.kind as AnnouncementPhase} />
-                      <span className={row.hasRequiredMissing ? "font-semibold text-rose-700" : undefined}>{row.team.name}</span>
-                    </div>
+                    <Link
+                      href={`/announcements/${occasion.id}/teams/${row.team.id}`}
+                      className={`underline underline-offset-4 ${row.hasRequiredMissing ? "font-semibold text-rose-700" : "text-brand-600"}`}
+                    >
+                      {row.team.name}
+                    </Link>
                   </td>
                   {row.cells.map((cell) => (
                     <td

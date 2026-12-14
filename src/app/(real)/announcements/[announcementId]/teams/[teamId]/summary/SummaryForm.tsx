@@ -17,6 +17,7 @@ import {
   type CoreFieldKey,
 } from "@/lib/summary-fields";
 import { PAGE_H, PAGE_W, SummaryPaper, type PlacedImage } from "./SummaryPaper";
+import { LINE, arrange, decodeGap, encodeGap, type Section } from "./reflow";
 import { useLeaveGuard } from "./use-leave-guard";
 import { useSummaryAction } from "./use-summary-action";
 
@@ -81,13 +82,28 @@ export function SummaryForm({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [expanded]);
+  // 保存された本文の末尾のすき間は、入力欄には出さず、別に持つ。
   const [core, setCore] = useState<Record<CoreFieldKey, string>>({
-    introduction: initial.introduction,
-    workOverview: initial.workOverview,
-    techStack: initial.techStack,
-    closing: initial.closing,
+    introduction: decodeGap(initial.introduction).body,
+    workOverview: decodeGap(initial.workOverview).body,
+    techStack: decodeGap(initial.techStack).body,
+    closing: decodeGap(initial.closing).body,
   });
-  const [extras, setExtras] = useState<ExtraRow[]>(() => initial.extraSections.map((s, i) => ({ key: i + 1, ...s })));
+  const [extras, setExtras] = useState<ExtraRow[]>(() => initial.extraSections.map((s, i) => ({ key: i + 1, ...s, body: decodeGap(s.body).body })));
+  const [gaps, setGaps] = useState<Record<string, number>>(() => {
+    const all: [string, string][] = [
+      ["introduction", initial.introduction],
+      ["workOverview", initial.workOverview],
+      ["techStack", initial.techStack],
+      ["closing", initial.closing],
+      ...initial.extraSections.map((s, i): [string, string] => [`extra:${i + 1}`, s.body]),
+    ];
+    return Object.fromEntries(all.map(([id, v]) => [id, decodeGap(v).lines]).filter(([, n]) => n));
+  });
+  // 欄をよける（画像を欄と欄の間に置く）。外すと、これまでどおり好きな位置に置ける。
+  const [avoid, setAvoid] = useState(true);
+  const [history, setHistory] = useState<PlacedImage[][]>([]);
+  const layoutRef = useRef<Section[] | null>(null);
   const [nextKey, setNextKey] = useState(initial.extraSections.length + 1);
   // 完了の表示。押した時点の「初回か更新か」で文言を決めて持つ（成功のあとの読み込み直しで、提出済みに変わっても、文言を変えない）。
   const [done, setDone] = useState<string | null>(null);
@@ -98,10 +114,89 @@ export function SummaryForm({
   }
 
   // プレビューと保存に渡す本文（画像は別に持つ）。
+  const locked = pending || imageBusy;
+  const gap = (id: string, body: string) => encodeGap(body, gaps[id] ?? 0);
+  // 空の芯の欄は紙面に出ないので、すき間を足さない（すき間だけで「本文がある」扱いにしない）。
+  const coreGap = (id: CoreFieldKey) => (core[id].trim() ? gap(id, core[id]) : core[id]);
   const baseInput = {
-    ...core,
-    extraSections: extras.map((x) => ({ heading: x.heading, body: x.body })),
+    introduction: coreGap("introduction"),
+    workOverview: coreGap("workOverview"),
+    techStack: coreGap("techStack"),
+    closing: coreGap("closing"),
+    extraSections: extras.map((x) => ({ heading: x.heading, body: gap(`extra:${x.key}`, x.body) })),
   };
+
+  // 紙面に出る欄（並びは SUMMARY_FIELDS）。空の芯の欄は、紙面に出ない（すき間だけの欄は出る）。
+  const paperSections = SUMMARY_FIELDS.flatMap((f) => {
+    if (f.kind === "text") return core[f.key].trim() ? [{ id: f.key, heading: f.label, lines: gaps[f.key] ?? 0 }] : [];
+    return extras.filter((x) => x.heading.trim()).map((x) => ({ id: `extra:${x.key}`, heading: x.heading.trim(), lines: gaps[`extra:${x.key}`] ?? 0 }));
+  });
+
+  function apply(next: PlacedImage[]) {
+    const sections = layoutRef.current;
+    if (!sections) {
+      setImages(next);
+      return;
+    }
+    const r = arrange(sections, next);
+    setImages(r.images);
+    setGaps(r.gaps);
+  }
+
+  function change(next: PlacedImage[]) {
+    setHistory((h) => [...h.slice(-49), images]);
+    // 「欄をよける」を外して動かした画像だけ、欄の間から外す（ほかの画像のすき間は残す）。
+    const untouched = (im: PlacedImage) => images.some((o) => o.keep === im.keep && o.x === im.x && o.y === im.y && o.width === im.width);
+    apply(avoid ? next : next.map((im) => (untouched(im) ? im : { ...im, slot: null })));
+    setDone(null);
+  }
+
+  function undo() {
+    if (locked || history.length === 0) return;
+    apply(history[history.length - 1]);
+    setHistory(history.slice(0, -1));
+    setDone(null);
+  }
+
+  // 紙面を組み直すたびに呼ばれる。最初は、すき間に入っている画像の置き場所を読み取る。
+  // 本文を書き足して欄の高さが変わったら、画像とすき間を置き直す。
+  function onLayout(sections: Section[]) {
+    const first = !layoutRef.current;
+    layoutRef.current = sections;
+    let list = images;
+    if (first) {
+      let added = 0;
+      list = images.map((im) => ({ ...im }));
+      for (const s of sections) {
+        const height = (gaps[s.id] ?? 0) * LINE;
+        for (const im of list) {
+          const center = im.y + im.height / 2;
+          if (height && center > s.end + added && center < s.end + added + height) im.slot = s.id;
+        }
+        added += height;
+      }
+    }
+    const r = arrange(sections, list);
+    const moved = r.images.some((im, i) => Math.abs(im.y - images[i].y) > 2 || (im.slot ?? null) !== (images[i].slot ?? null));
+    if (moved) setImages(r.images);
+    if (JSON.stringify(r.gaps) !== JSON.stringify(gaps) && list.some((im) => im.slot)) setGaps(r.gaps);
+  }
+
+  // Ctrl+Z（Mac は ⌘+Z）。文字を打っている間は、ブラウザの「元に戻す」に任せる。
+  const undoRef = useRef(undo);
+  useEffect(() => {
+    undoRef.current = undo;
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z") return;
+      if (e.target instanceof HTMLElement && e.target.closest("input, textarea")) return;
+      e.preventDefault();
+      undoRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const toKeep = (list: PlacedImage[]) => list.map(({ keep, x, y, width, height }) => ({ keep, x, y, width, height }));
 
   // 最後に保存した内容との違いがあるときは、画面を離れる前に確かめる。保存の間に打った分も、違いとして残る。
@@ -110,12 +205,13 @@ export function SummaryForm({
   useLeaveGuard(snapshot(baseInput, images) !== savedSnapshot);
 
   // 画像の足し・保存の間は、次の操作を止める。保存は画像の一覧をまるごと入れ替えるので、古い一覧で重ねて保存すると、足した画像が消える。
-  const locked = pending || imageBusy;
 
   // 保存の結果の画像（並びの番号・位置・大きさ）で、手元の一覧を置き換える。番号は、次の保存で keep に指す値になる。
   function applySaved(saved: { displayOrder: number; x: number; y: number; width: number; height: number }[]) {
-    const next = saved.map(({ displayOrder, x, y, width, height }) => ({ keep: displayOrder, x, y, width, height }));
+    // 保存の結果は、位置が同じ画像の置き場所（slot）を引き継ぐ。番号が変わるので、「元に戻す」の記録は消す。
+    const next = saved.map(({ displayOrder, x, y, width, height }) => ({ keep: displayOrder, x, y, width, height, slot: images.find((im) => Math.abs(im.x - x) < 1 && Math.abs(im.y - y) < 1)?.slot ?? null }));
     setImages(next);
+    setHistory([]);
     setSavedSnapshot(snapshot(baseInput, next));
   }
 
@@ -336,16 +432,25 @@ export function SummaryForm({
           {done && !error && <InlineNotice tone="info">{done}</InlineNotice>}
         </div>
       )}
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-2 text-sm text-slate-900">
+          <input type="checkbox" checked={avoid} onChange={(e) => setAvoid(e.target.checked)} />
+          欄をよける
+        </label>
+      </div>
       <SummaryPaper
+        sections={paperSections}
+        avoid={avoid}
+        onLayout={onLayout}
         teamId={teamId}
         occasionId={occasionId}
         input={baseInput}
         images={images}
-        onChange={setImages}
+        onChange={change}
         onRemove={(i) => {
           // 保存・画像の足しの間は消さない（ほかの操作と同じ。保存の結果で一覧を置き換えるので、その間の操作は消える）。
           if (locked) return;
-          setImages(images.filter((_, k) => k !== i));
+          change(images.filter((_, k) => k !== i));
           setDone(null);
         }}
         expanded={expanded}

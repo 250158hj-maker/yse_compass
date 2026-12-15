@@ -17,7 +17,7 @@ import {
   type CoreFieldKey,
 } from "@/lib/summary-fields";
 import { PAGE_H, PAGE_W, SummaryPaper, type PlacedImage } from "./SummaryPaper";
-import { LINE, arrange, decodeGap, encodeGap, type Section } from "./reflow";
+import { LINE, arrange, decodeGap, encodeGap, nearestSlot, type Section } from "./reflow";
 import { useLeaveGuard } from "./use-leave-guard";
 import { useSummaryAction } from "./use-summary-action";
 
@@ -100,8 +100,6 @@ export function SummaryForm({
     ];
     return Object.fromEntries(all.map(([id, v]) => [id, decodeGap(v).lines]).filter(([, n]) => n));
   });
-  // 欄をよける（画像を欄と欄の間に置く）。外すと、これまでどおり好きな位置に置ける。
-  const [avoid, setAvoid] = useState(true);
   const [history, setHistory] = useState<PlacedImage[][]>([]);
   const layoutRef = useRef<Section[] | null>(null);
   const [nextKey, setNextKey] = useState(initial.extraSections.length + 1);
@@ -145,9 +143,7 @@ export function SummaryForm({
 
   function change(next: PlacedImage[]) {
     setHistory((h) => [...h.slice(-49), images]);
-    // 「欄をよける」を外して動かした画像だけ、欄の間から外す（ほかの画像のすき間は残す）。
-    const untouched = (im: PlacedImage) => images.some((o) => o.keep === im.keep && o.x === im.x && o.y === im.y && o.width === im.width);
-    apply(avoid ? next : next.map((im) => (untouched(im) ? im : { ...im, slot: null })));
+    apply(next);
     setDone(null);
   }
 
@@ -176,6 +172,11 @@ export function SummaryForm({
         added += height;
       }
     }
+    // 画像は、いつも欄と欄の間に置く（文字の上には重ねない）。置き場所の無い画像（足したばかりの画像・前に好きな位置に置いた画像）は、いちばん近い欄の下に収める。
+    list = list.map((im) => ({ ...im }));
+    list.forEach((im, i) => {
+      if (!im.slot) list[i] = { ...im, slot: nearestSlot(sections, list, i, im.y + im.height / 2) };
+    });
     const r = arrange(sections, list);
     const moved = r.images.some((im, i) => Math.abs(im.y - images[i].y) > 2 || (im.slot ?? null) !== (images[i].slot ?? null));
     if (moved) setImages(r.images);
@@ -432,15 +433,8 @@ export function SummaryForm({
           {done && !error && <InlineNotice tone="info">{done}</InlineNotice>}
         </div>
       )}
-      <div className="mt-6 flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-sm text-slate-900">
-          <input type="checkbox" checked={avoid} onChange={(e) => setAvoid(e.target.checked)} />
-          欄をよける
-        </label>
-      </div>
       <SummaryPaper
         sections={paperSections}
-        avoid={avoid}
         onLayout={onLayout}
         teamId={teamId}
         occasionId={occasionId}

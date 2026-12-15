@@ -19,25 +19,28 @@ export type PlacedImage = Placement & { keep: number; slot?: string | null };
 
 export type PaperSection = { id: string; heading: string; lines: number };
 
+// 見出しの字の大きさ（pt）。summary-booklet.tsx の sectionHeading と同じ値。
+const HEADING_SIZE = 10.5;
+
 // 組んだ PDF の見出しの位置から、すき間が無いときの欄の上端と下端を出す。
 async function readSections(page: import("pdfjs-dist").PDFPageProxy, sections: PaperSection[]): Promise<Section[] | null> {
   const content = await page.getTextContent();
-  const lines = new Map<number, { x: number; str: string }[]>();
+  const lines = new Map<number, { x: number; str: string; size: number }[]>();
   for (const it of content.items) {
     if (!("str" in it) || it.str.replaceAll("\u200b", "").trim() === "") continue;
     const y = Math.round(it.transform[5]);
-    lines.set(y, [...(lines.get(y) ?? []), { x: it.transform[4], str: it.str }]);
+    lines.set(y, [...(lines.get(y) ?? []), { x: it.transform[4], str: it.str, size: it.height }]);
   }
   // 上から順。下の余白（ページ番号）は除く。
   const rows = [...lines.entries()]
     .filter(([y]) => y > 40)
     .sort((a, b) => b[0] - a[0])
-    .map(([y, items]) => ({ top: PAGE_H - y, text: items.sort((a, b) => a.x - b.x).map((i) => i.str).join("").replace(/\s/g, "") }));
+    .map(([y, items]) => ({ top: PAGE_H - y, heading: items.every((i) => Math.abs(i.size - HEADING_SIZE) < 0.3), text: items.sort((a, b) => a.x - b.x).map((i) => i.str).join("").replace(/\s/g, "") }));
   const starts: number[] = [];
   let from = 0;
   for (const s of sections) {
     const want = s.heading.replace(/\s/g, "").slice(0, 8);
-    const at = rows.findIndex((r, i) => i >= from && r.text.startsWith(want));
+    const at = rows.findIndex((r, i) => i >= from && r.heading && r.text.startsWith(want));
     if (at < 0) return null;
     starts.push(rows[at].top - 14);
     from = at + 1;
@@ -100,11 +103,9 @@ export function SummaryPaper({
   onToggleExpand,
   locked,
   sections,
-  avoid,
   onLayout,
 }: {
   sections: PaperSection[];
-  avoid: boolean;
   onLayout: (sections: Section[]) => void;
   teamId: number;
   occasionId: number;
@@ -273,7 +274,7 @@ export function SummaryPaper({
     const { x, y, width: w, height: h, slot } = images[index];
     const origin = { x, y, width: w, height: h };
     dwell.current.slot = slot ?? null;
-    if (avoid && layoutRef.current && canvasRef.current) {
+    if (layoutRef.current && canvasRef.current) {
       setFilm({ src: canvasRef.current.toDataURL(), ...layoutRef.current, images });
     }
     setDrag({ index, mode, startX: e.clientX, startY: e.clientY, origin });
@@ -323,7 +324,6 @@ export function SummaryPaper({
   // 動かしている間の並び。slot のある画像とすき間を置き直す（掴んでいる画像は、指の位置のまま）。
   const plan = film ? arrange(film.sections, shown) : null;
   const frames = plan ? shown.map((im, i) => (drag && drag.index === i ? im : plan.images[i])) : shown;
-  const overflow = plan ? plan.bottom > PAGE_H - 48 : false;
   // 紙面の絵の一部（元の位置 from の矩形）を、背景として切り出す。
   const slice = (x: number, y: number) => ({ backgroundImage: `url(${film!.src})`, backgroundSize: `${width}px ${(width * PAGE_H) / PAGE_W}px`, backgroundPosition: `${-x * scale}px ${-y * scale}px` });
 
@@ -347,7 +347,6 @@ export function SummaryPaper({
           {expanded ? <CollapseIcon /> : <ExpandIcon />}
         </button>
       </div>
-      {overflow && <p className="mt-2 text-xs text-rose-700">下の欄が紙面からはみ出します。画像を小さくするか、本文を短くしてください。</p>}
       <div ref={boxRef} className="mt-3">
         <div
           className="relative border border-slate-300 bg-white shadow-sm"

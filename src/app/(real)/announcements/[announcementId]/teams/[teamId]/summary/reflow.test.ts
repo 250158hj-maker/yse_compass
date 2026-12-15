@@ -8,10 +8,14 @@ const sections = [
 
 describe("reflow", () => {
   it("すき間は、保存の形にして戻せる（前後の空白の除去でも消えない）", () => {
-    for (const [body, lines] of [["本文", 3], ["", 4], ["本文", 0], ["1 行目\n\n2 行目", 2]] as const) {
+    for (const [body, lines] of [["本文", 3], ["", 4], ["本文", 0], ["1 行目\n\n2 行目", 2], ["", 2]] as const) {
       const stored = encodeGap(body, lines).trim();
       expect(decodeGap(stored)).toEqual({ body, lines });
     }
+  });
+
+  it("細長い画像でも、すき間は 2 行以上（空の欄で、紙面の行数とずれない）", () => {
+    expect(linesFor(1)).toBe(2);
   });
 
   it("画像を欄の下に置くと、その下の欄だけが下がる", () => {

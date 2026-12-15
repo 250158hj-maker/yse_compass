@@ -19,7 +19,8 @@ export function decodeGap(stored: string): { body: string; lines: number } {
   return m ? { body: m[1], lines: m[2].length } : { body: stored, lines: 0 };
 }
 
-export const linesFor = (height: number) => Math.ceil((height + PAD * 2) / LINE);
+// 本文が空の欄のすき間は、幅の無い文字の 2 行で作るので、最小を 2 行にそろえる。
+export const linesFor = (height: number) => Math.max(2, Math.ceil((height + PAD * 2) / LINE));
 
 // すき間が無いときの、欄の上端と下端（紙面の上からの pt）。
 export type Section = { id: string; start: number; end: number };

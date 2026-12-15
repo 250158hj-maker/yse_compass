@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { previewSummaryAction, type SummaryActionInput } from "@/lib/actions/submissions";
 import { summaryErrorMessage } from "@/lib/summary-messages";
-import { LINE, arrange, nearestSlot, type Section } from "./reflow";
+import { LINE, arrange, nearestSlot, sectionsFromRows, type Section } from "./reflow";
 
 // 紙面（A4）の寸法は pt。決定行（2026-11-30 の概要ページの形）のとおり、紙面の左上が原点。
 export const PAGE_W = 595.28;
@@ -14,7 +14,7 @@ const EXPANDED_W = 900;
 
 export type Placement = { x: number; y: number; width: number; height: number };
 // keep は、保存済みの画像の並びの番号（display_order）。
-// slot は、どの欄の下に置いているか（保存はしない。null は、好きな位置）。
+// slot は、どの欄の下に置いているか（保存はしない。null は、置き場所がまだ決まっていない。紙面を組むと、いちばん近い欄の下に決まる）。
 export type PlacedImage = Placement & { keep: number; slot?: string | null };
 
 export type PaperSection = { id: string; heading: string; lines: number };
@@ -36,24 +36,7 @@ async function readSections(page: import("pdfjs-dist").PDFPageProxy, sections: P
     .filter(([y]) => y > 40)
     .sort((a, b) => b[0] - a[0])
     .map(([y, items]) => ({ top: PAGE_H - y, heading: items.every((i) => Math.abs(i.size - HEADING_SIZE) < 0.3), text: items.sort((a, b) => a.x - b.x).map((i) => i.str).join("").replace(/\s/g, "") }));
-  const starts: number[] = [];
-  let from = 0;
-  for (const s of sections) {
-    const want = s.heading.replace(/\s/g, "").slice(0, 8);
-    const at = rows.findIndex((r, i) => i >= from && r.heading && r.text.startsWith(want));
-    if (at < 0) return null;
-    starts.push(rows[at].top - 14);
-    from = at + 1;
-  }
-  const lastBottom = (rows.at(-1)?.top ?? 0) + 5;
-  let added = 0;
-  return sections.map((s, i) => {
-    const start = starts[i] - added;
-    const own = s.lines * LINE;
-    const end = i + 1 < sections.length ? starts[i + 1] - added - own : lastBottom - added;
-    added += own;
-    return { id: s.id, start, end };
-  });
+  return sectionsFromRows(rows, sections);
 }
 
 const SPRING = "cubic-bezier(.34,1.45,.64,1)";

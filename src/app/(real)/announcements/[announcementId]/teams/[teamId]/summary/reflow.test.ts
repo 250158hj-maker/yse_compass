@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LINE, PAD, arrange, decodeGap, encodeGap, linesFor, nearestSlot } from "./reflow";
+import { LINE, PAD, arrange, decodeGap, encodeGap, linesFor, nearestSlot, sectionsFromRows } from "./reflow";
 
 const sections = [
   { id: "a", start: 100, end: 150 },
@@ -36,5 +36,24 @@ describe("reflow", () => {
     const images = [{ slot: null, y: 0, height: 40 }];
     expect(nearestSlot(sections, images, 0, 165)).toBe("a");
     expect(nearestSlot(sections, images, 0, 260)).toBe("b");
+  });
+
+  it("紙面からはみ出して読めない欄があっても、読めた欄までは置き場所にする", () => {
+    const rows = [
+      { top: 100, heading: true, text: "はじめに" },
+      { top: 120, heading: false, text: "本文" },
+      { top: 150, heading: true, text: "作品概要" },
+      { top: 800, heading: false, text: "長い本文" },
+    ];
+    const want = [
+      { id: "a", heading: "はじめに", lines: 0 },
+      { id: "b", heading: "作品概要", lines: 0 },
+      { id: "c", heading: "開発環境", lines: 0 },
+    ];
+    expect(sectionsFromRows(rows, want)).toEqual([
+      { id: "a", start: 86, end: 136 },
+      { id: "b", start: 136, end: 805 },
+    ]);
+    expect(sectionsFromRows([], want)).toBeNull();
   });
 });

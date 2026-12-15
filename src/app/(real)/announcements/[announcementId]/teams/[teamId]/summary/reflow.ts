@@ -28,6 +28,33 @@ export type Slotted = { slot?: string | null; y: number; height: number };
 
 export type Arranged<T> = { images: T[]; gaps: Record<string, number>; tops: number[]; bottom: number };
 
+// 紙面の行（上から順）。heading は、見出しの字の大きさの行かどうか。text は、空白を除いた行の文字。
+export type Row = { top: number; heading: boolean; text: string };
+
+// 見出しの行の位置から、すき間が無いときの欄の上端と下端を出す。lines は、その欄の下に今あるすき間の行数。
+// 紙面からはみ出して見出しが読めない欄があれば、そこから下は置き場所にしない。1 つも読めないときだけ null。
+export function sectionsFromRows(rows: Row[], sections: { id: string; heading: string; lines: number }[]): Section[] | null {
+  const starts: number[] = [];
+  let from = 0;
+  for (const s of sections) {
+    const want = s.heading.replace(/\s/g, "").slice(0, 8);
+    const at = rows.findIndex((r, i) => i >= from && r.heading && r.text.startsWith(want));
+    if (at < 0) break;
+    starts.push(rows[at].top - 14);
+    from = at + 1;
+  }
+  if (starts.length === 0) return null;
+  const lastBottom = (rows.at(-1)?.top ?? 0) + 5;
+  let added = 0;
+  return sections.slice(0, starts.length).map((s, i) => {
+    const start = starts[i] - added;
+    const own = s.lines * LINE;
+    const end = i + 1 < starts.length ? starts[i + 1] - added - own : lastBottom - added;
+    added += own;
+    return { id: s.id, start, end };
+  });
+}
+
 // slot のある画像を、その欄のすぐ下に置き、欄のすき間の行数を返す。slot の無い画像は、そのまま。
 export function arrange<T extends Slotted>(sections: Section[], images: T[]): Arranged<T> {
   const next = [...images];

@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import type { UserRole } from "@/lib/auth/callbacks";
+import { linkMemberByEmail } from "@/lib/data/member-email-link";
 
 // 対応: docs/requirements.md §3-8（チーム・メンバー管理）。チーム作成・メンバー割り当ての操作主体は先生（decisions.md 2026-09-04・#6）。
 // 先行方針で組んでいる（06 の列は現行のまま。決着したら変わる箇所は、各項の先行方針に書かれた範囲）:
@@ -12,7 +13,7 @@ import type { UserRole } from "@/lib/auth/callbacks";
 //   読み取りの先行方針（H-60・Stage 1・安全側）: 先生は全年度、生徒は未アーカイブの年度だけ読める。決着したら変わるのは readableBy だけ。
 
 // $transaction があるのは素の PrismaClient のとき。トランザクションの中（テスト、呼び出し側のまとまり）では無い。
-type Db = Pick<PrismaClient, "team" | "teamMember" | "schoolClass" | "fiscalYear"> & Partial<Pick<PrismaClient, "$transaction">>;
+type Db = Pick<PrismaClient, "team" | "teamMember" | "schoolClass" | "fiscalYear" | "user"> & Partial<Pick<PrismaClient, "$transaction">>;
 
 // userId は生徒の文脈判定（自チームか・リーダーか）に使う（decisions.md 2026-09-26）。型は H-30 の決着に合わせて変えやすいよう別名にする。
 export type ActorUserId = string;
@@ -118,6 +119,8 @@ export type CreateTeamInput = {
   workTitle?: string | null;
   // 名簿は 1 人ずつ入力した氏名の並び（H-40）。leaderIndex はこの配列の添字で、未指定なら作成後に指定する。
   members: string[];
+  // members と同じ並びのメールアドレス（結びつけのためだけに使う・decisions.md 2026-12-15）。空・未指定は NULL。
+  memberEmails?: (string | null)[];
   leaderIndex?: number;
 };
 
@@ -126,6 +129,8 @@ export async function createTeam(db: Db, actor: Actor, input: CreateTeamInput) {
   const name = requiredText(input.name);
   const memberNames = input.members.map(requiredText);
   const { leaderIndex } = input;
+  if (input.memberEmails && input.memberEmails.length !== memberNames.length) throw new TeamError("invalid_input");
+  const emails = memberNames.map((_, i) => optionalText(input.memberEmails?.[i]));
   if (leaderIndex !== undefined && !(Number.isInteger(leaderIndex) && leaderIndex >= 0 && leaderIndex < memberNames.length)) {
     throw new TeamError("invalid_input");
   }
@@ -145,7 +150,7 @@ export async function createTeam(db: Db, actor: Actor, input: CreateTeamInput) {
           classId: input.classId,
           name,
           work: { create: { title: optionalText(input.workTitle) } },
-          members: { create: memberNames.map((n) => ({ name: n })) },
+          members: { create: memberNames.map((n, i) => ({ name: n, email: emails[i] })) },
           // 新しいチームには発表が 1 件も無いので、不足分は全部。年度セットアップ側の補充は要らない。チーム登録は年度セットアップの後なので、発表会より先にチームができる経路が無い（decisions.md 2026-11-02 の【変更】の行。2026-09-21 の presentations の行は変わらない・years.ts）。
           presentations: { create: klass.fiscalYear.eventOccasions.map((o) => ({ eventOccasionId: o.id })) },
         },
@@ -155,6 +160,9 @@ export async function createTeam(db: Db, actor: Actor, input: CreateTeamInput) {
       if (hasCode(e, "P2002")) throw new TeamError("duplicate_team_name");
       throw e;
     }
+
+    // すでにサインインしている生徒は、メールが一致すればここで結ぶ（まだなら、サインインのときに結ばれる）。
+    for (const [i, m] of team.members.entries()) if (emails[i]) await linkMemberByEmail(tx, m.id);
 
     if (leaderIndex === undefined) return { id: team.id, leaderMemberId: null, members: team.members };
     const leaderMemberId = team.members[leaderIndex].id;
@@ -182,14 +190,31 @@ export async function updateTeam(db: Db, actor: Actor, teamId: number, input: { 
 }
 
 // 追加は許す（H-41 の追記）。削除と、他チームへの移動は作らない。
-export async function addMember(db: Db, actor: Actor, teamId: number, name: string) {
+export async function addMember(db: Db, actor: Actor, teamId: number, name: string, email?: string | null) {
   assertTeacher(actor);
+  const memberEmail = optionalText(email);
+  let member;
   try {
-    return await db.teamMember.create({ data: { teamId, name: requiredText(name) }, select: { id: true, name: true } });
+    member = await db.teamMember.create({ data: { teamId, name: requiredText(name), email: memberEmail }, select: { id: true, name: true } });
   } catch (e) {
     if (hasCode(e, "P2003")) throw new TeamError("team_not_found");
     throw e;
   }
+  if (memberEmail) await linkMemberByEmail(db, member.id);
+  return member;
+}
+
+// メールを入れる・直す・消す（null）。結ばれていない行なら、一致する生徒がいれば結ぶ。結ばれている行のメールを直しても、結びつきは変わらない。
+export async function setMemberEmail(db: Db, actor: Actor, memberId: number, email: string | null) {
+  assertTeacher(actor);
+  const memberEmail = optionalText(email);
+  try {
+    await db.teamMember.update({ where: { id: memberId }, data: { email: memberEmail } });
+  } catch (e) {
+    if (hasCode(e, "P2025")) throw new TeamError("member_not_found");
+    throw e;
+  }
+  if (memberEmail) await linkMemberByEmail(db, memberId);
 }
 
 export async function renameMember(db: Db, actor: Actor, memberId: number, name: string) {

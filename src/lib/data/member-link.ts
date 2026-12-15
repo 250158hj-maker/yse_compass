@@ -14,14 +14,20 @@ function assertTeacher(actor: Actor) {
 const isUniqueViolation = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 
 // accounts はメンバー行の id → 結ばれた利用者のアドレス。candidates は、どの行にも結ばれていない生徒。
+// rosterEmails はメンバー行の id → 名簿に入れたアドレス（結びつけのため。入れていない行は含めない）。
 // アドレスは個人情報なので、先生にだけ返す。
 export async function getMemberLinks(db: Db, actor: Actor, teamId: number) {
   assertTeacher(actor);
-  const [linked, candidates] = await Promise.all([
+  const [linked, rows, candidates] = await Promise.all([
     db.teamMember.findMany({ where: { teamId, userId: { not: null } }, select: { id: true, user: { select: { email: true } } } }),
+    db.teamMember.findMany({ where: { teamId, email: { not: null } }, select: { id: true, email: true } }),
     db.user.findMany({ where: { role: "student", teamMember: null }, orderBy: [{ name: "asc" }, { id: "asc" }], select: { id: true, name: true, email: true } }),
   ]);
-  return { accounts: Object.fromEntries(linked.map((m) => [m.id, m.user!.email])) as Record<number, string>, candidates };
+  return {
+    accounts: Object.fromEntries(linked.map((m) => [m.id, m.user!.email])) as Record<number, string>,
+    rosterEmails: Object.fromEntries(rows.map((m) => [m.id, m.email!])) as Record<number, string>,
+    candidates,
+  };
 }
 
 export async function linkMember(db: Db, actor: Actor, memberId: number, userId: number) {

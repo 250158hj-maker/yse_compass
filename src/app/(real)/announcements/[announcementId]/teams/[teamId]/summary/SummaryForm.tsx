@@ -52,7 +52,7 @@ export function SummaryForm({
   lastUpdated: React.ReactNode;
 }) {
   const { run, pending, error, clearError } = useSummaryAction();
-  // 画像：保存済みの画像の位置と大きさ（紙面の pt）。足した時点で保存され、位置の変更・削除は「提出する／更新する」で保存される。
+  // 画像：位置と大きさ（紙面の pt）。足した画像も、位置の変更・削除も、「提出する／更新する」で保存される。
   const [images, setImages] = useState<PlacedImage[]>(initialImages);
   const [imageError, setImageError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -242,7 +242,11 @@ export function SummaryForm({
   // 足した画像は、まだ保存しない（保存は「概要を更新する」で行う）。初めの位置は、縦横比を保ち、紙面の中央に、幅は紙面の半分（画面の仮置き）。
   async function addImage(file: File) {
     setImageError(null);
-    // 画像として開けないファイルは、ここで断る。
+    // 保存できない形式（WebP・GIF など）と、画像として開けないファイルは、ここで断る。
+    if (!ACCEPTED_IMAGE_FORMATS.some((f) => file.type === `image/${f}`)) {
+      setImageError(`画像を読み込めませんでした。${FORMAT_LABEL} を選んでください。`);
+      return;
+    }
     let ratio: number;
     try {
       const bitmap = await createImageBitmap(file);
@@ -362,6 +366,8 @@ export function SummaryForm({
           画像を足しただけでは、保存されません。
           <br />
           画像の追加・移動・削除は「{submitted ? "概要を更新する" : "概要を提出する"}」で保存します。
+          <br />
+          保存する前に「戻る」などで画面を離れると、足した画像は消えます。
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <Button type="button" variant="secondary" onClick={chooseFile} disabled={locked}>

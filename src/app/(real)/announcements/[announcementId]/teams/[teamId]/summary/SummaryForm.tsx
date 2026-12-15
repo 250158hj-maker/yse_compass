@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -8,7 +7,6 @@ import { FormField, fieldClassName } from "@/components/ui/FormField";
 import { InlineNotice } from "@/components/ui/InlineNotice";
 import { saveSummaryAction } from "@/lib/actions/submissions";
 import { ACCEPTED_IMAGE_FORMATS, MAX_IMAGE_INPUT_BYTES, MAX_SUMMARY_IMAGES } from "@/lib/summary-image-rules";
-import { summaryErrorMessage } from "@/lib/summary-messages";
 import {
   EXTRA_HEADING_HINT,
   SUMMARY_FIELDS,
@@ -53,12 +51,10 @@ export function SummaryForm({
   notice: React.ReactNode;
   lastUpdated: React.ReactNode;
 }) {
-  const router = useRouter();
   const { run, pending, error, clearError } = useSummaryAction();
   // 画像：保存済みの画像の位置と大きさ（紙面の pt）。足した時点で保存され、位置の変更・削除は「提出する／更新する」で保存される。
   const [images, setImages] = useState<PlacedImage[]>(initialImages);
   const [imageError, setImageError] = useState<string | null>(null);
-  const [imageBusy, setImageBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   // 拡大：入力欄を隠して、紙面をページの幅いっぱいに見せる。入力欄は消さずに隠すだけなので、打った文字や保存前の変更は残る。
   const [expanded, setExpanded] = useState(false);
@@ -112,7 +108,7 @@ export function SummaryForm({
   }
 
   // プレビューと保存に渡す本文（画像は別に持つ）。
-  const locked = pending || imageBusy;
+  const locked = pending;
   const gap = (id: string, body: string) => encodeGap(body, gaps[id] ?? 0);
   // 空の芯の欄は紙面に出ないので、すき間を足さない（すき間だけで「本文がある」扱いにしない）。
   const coreGap = (id: CoreFieldKey) => (core[id].trim() ? gap(id, core[id]) : core[id]);
@@ -199,18 +195,24 @@ export function SummaryForm({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   const toKeep = (list: PlacedImage[]) => list.map(({ keep, x, y, width, height }) => ({ keep, x, y, width, height }));
+  // 保存に送る形。まだ保存していない画像は中身を、保存済みの画像は番号を送る。
+  const toSend = (list: PlacedImage[]) =>
+    Promise.all(list.map(async ({ keep, file, x, y, width, height }) => (file ? { data: new Uint8Array(await file.arrayBuffer()), x, y, width, height } : { keep, x, y, width, height })));
 
   // 最後に保存した内容との違いがあるときは、画面を離れる前に確かめる。保存の間に打った分も、違いとして残る。
   const snapshot = (input: typeof baseInput, list: PlacedImage[]) => JSON.stringify([input, toKeep(list)]);
   const [savedSnapshot, setSavedSnapshot] = useState(() => snapshot(baseInput, initialImages));
   useLeaveGuard(snapshot(baseInput, images) !== savedSnapshot);
 
-  // 画像の足し・保存の間は、次の操作を止める。保存は画像の一覧をまるごと入れ替えるので、古い一覧で重ねて保存すると、足した画像が消える。
+  // 保存の間は、次の操作を止める。保存は画像の一覧をまるごと入れ替え、結果で手元の一覧を置き換えるので、その間の操作は消える。
 
   // 保存の結果の画像（並びの番号・位置・大きさ）で、手元の一覧を置き換える。番号は、次の保存で keep に指す値になる。
   function applySaved(saved: { displayOrder: number; x: number; y: number; width: number; height: number }[]) {
     // 保存の結果は、位置が同じ画像の置き場所（slot）を引き継ぐ。番号が変わるので、「元に戻す」の記録は消す。
-    const next = saved.map(({ displayOrder, x, y, width, height }) => ({ keep: displayOrder, x, y, width, height, slot: images.find((im) => Math.abs(im.x - x) < 1 && Math.abs(im.y - y) < 1)?.slot ?? null }));
+    const next = saved.map(({ displayOrder, x, y, width, height }) => {
+      const before = images.find((im) => Math.abs(im.x - x) < 1 && Math.abs(im.y - y) < 1);
+      return { keep: displayOrder, x, y, width, height, slot: before?.slot ?? null, url: before?.url };
+    });
     setImages(next);
     setHistory([]);
     setSavedSnapshot(snapshot(baseInput, next));
@@ -237,44 +239,23 @@ export function SummaryForm({
     void addImage(file);
   }
 
-  // 新しい画像は、先に保存する（プレビューが受けるのは保存済みの画像だけ）。初めの位置は、縦横比を保ち、紙面の中央に、幅は紙面の半分（画面の仮置き）。
+  // 足した画像は、まだ保存しない（保存は「概要を更新する」で行う）。初めの位置は、縦横比を保ち、紙面の中央に、幅は紙面の半分（画面の仮置き）。
   async function addImage(file: File) {
-    setImageBusy(true);
     setImageError(null);
-    setDone(null);
+    // 画像として開けないファイルは、ここで断る。
+    let ratio: number;
     try {
-      // 画像として開けないファイルと、保存の失敗とは、原因が違うので案内を分ける。
-      let ratio: number;
-      try {
-        const bitmap = await createImageBitmap(file);
-        ratio = bitmap.height / bitmap.width;
-        bitmap.close();
-      } catch {
-        setImageError(`画像を読み込めませんでした。${FORMAT_LABEL} を選んでください。`);
-        return;
-      }
-      const width = PAGE_W / 2;
-      const height = width * ratio;
-      const data = new Uint8Array(await file.arrayBuffer());
-      const doneText = submitted ? "概要を更新しました。" : "概要を提出しました。";
-      const res = await saveSummaryAction(teamId, occasionId, {
-        ...baseInput,
-        images: [...toKeep(images), { data, x: (PAGE_W - width) / 2, y: (PAGE_H - height) / 2, width, height }],
-      });
-      if (!res.ok) {
-        // 本文が全部空のときの拒否は関数が返す（画面では判定しない）。画像を足す場面に合わせた文にする。
-        setImageError(res.code === "empty_summary" ? "画像は、本文を書いてから足せます。" : summaryErrorMessage(res.code));
-        return;
-      }
-      applySaved(res.data.images);
-      setDone(doneText);
-      router.refresh();
+      const bitmap = await createImageBitmap(file);
+      ratio = bitmap.height / bitmap.width;
+      bitmap.close();
     } catch {
-      // 通信やサーバーの側の失敗（混雑で大きな送信を断る場合を含む）。画像の形式の誤りは、関数が invalid_image で返す。
-      setImageError("画像を保存できませんでした。時間をおいて、もう一度試してください。");
-    } finally {
-      setImageBusy(false);
+      setImageError(`画像を読み込めませんでした。${FORMAT_LABEL} を選んでください。`);
+      return;
     }
+    const width = PAGE_W / 2;
+    const height = width * ratio;
+    const keep = Math.min(0, ...images.map((im) => im.keep)) - 1;
+    change([...images, { keep, file, url: URL.createObjectURL(file), x: (PAGE_W - width) / 2, y: (PAGE_H - height) / 2, width, height }]);
   }
 
   return (
@@ -292,7 +273,7 @@ export function SummaryForm({
         setDone(null);
         const doneText = submitted ? "概要を更新しました。" : "概要を提出しました。";
         run(
-          () => saveSummaryAction(teamId, occasionId, { ...baseInput, images: toKeep(images) }),
+          async () => saveSummaryAction(teamId, occasionId, { ...baseInput, images: await toSend(images) }),
           (saved) => {
             applySaved(saved.images);
             setDone(doneText);
@@ -378,13 +359,13 @@ export function SummaryForm({
       <div className="mb-4">
         <p className="text-sm font-medium text-slate-900">画像</p>
         <p className="mt-1 text-xs text-slate-500">
-          画像を足すと、今の内容（画像の移動・削除を含む）が提出されます。
+          画像を足しただけでは、保存されません。
           <br />
-          移動や削除だけのときは「{submitted ? "概要を更新する" : "概要を提出する"}」で保存します。
+          画像の追加・移動・削除は「{submitted ? "概要を更新する" : "概要を提出する"}」で保存します。
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <Button type="button" variant="secondary" onClick={chooseFile} disabled={locked}>
-            {imageBusy ? "保存しています…" : "画像を足す"}
+            画像を足す
           </Button>
           <span className="text-xs text-slate-500">
             {images.length} / {MAX_SUMMARY_IMAGES} 枚
@@ -416,7 +397,7 @@ export function SummaryForm({
         <div className="mt-6 flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-3">
             <Button type="button" variant="secondary" onClick={chooseFile} disabled={locked}>
-              {imageBusy ? "保存しています…" : "画像を足す"}
+              画像を足す
             </Button>
             <span className="text-xs text-slate-500">
               {images.length} / {MAX_SUMMARY_IMAGES} 枚
@@ -427,7 +408,7 @@ export function SummaryForm({
             <span className="text-xs text-slate-500">入力に戻るには、紙面の右上のボタンか、Esc キーを使います。</span>
           </div>
           {/* 拡大中は入力欄の説明文が隠れるので、ここにも保存のことを出す。 */}
-          <p className="text-xs text-slate-500">画像を足すと、今の内容がそのまま提出されます。</p>
+          <p className="text-xs text-slate-500">画像を足しただけでは、保存されません。</p>
           {imageError && <InlineNotice tone="danger">{imageError}</InlineNotice>}
           {error && <InlineNotice tone="danger">{error}</InlineNotice>}
           {done && !error && <InlineNotice tone="info">{done}</InlineNotice>}
@@ -442,7 +423,7 @@ export function SummaryForm({
         images={images}
         onChange={change}
         onRemove={(i) => {
-          // 保存・画像の足しの間は消さない（ほかの操作と同じ。保存の結果で一覧を置き換えるので、その間の操作は消える）。
+          // 保存の間は消さない（ほかの操作と同じ。保存の結果で一覧を置き換えるので、その間の操作は消える）。
           if (locked) return;
           change(images.filter((_, k) => k !== i));
           setDone(null);

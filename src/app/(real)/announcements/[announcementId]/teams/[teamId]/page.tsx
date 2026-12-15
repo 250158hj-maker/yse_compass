@@ -22,12 +22,12 @@ import { getTeam } from "@/lib/data/teams";
 import { formatDateTime } from "@/lib/format";
 import { parseId } from "@/lib/ids";
 import { neighbors } from "@/lib/neighbors";
-import { renderSummaryPreview } from "@/lib/pdf/summary-booklet";
 import { prisma } from "@/lib/prisma";
 import type { AnnouncementPhase } from "@/lib/types";
 import { isValidUrl } from "@/lib/url";
 import { CommentSection } from "./CommentSection";
 import { PresentationLikeButton } from "./LikeButtons";
+import { renderPaper } from "./paper-cache";
 import { SummaryPaperView } from "./SummaryPaperView";
 
 // 対応: docs/design/04-screen.md SC-12（発表詳細・チーム × 発表会）／docs/requirements.md §3-5。Issue #184（モックの画面を本番仕様にする）。第 1 段階に、第 2 段階（概要の本文）を足した。
@@ -174,7 +174,7 @@ export default async function PresentationDetailPage({ params }: { params: Promi
     try {
       const images = await getSummaryImages(prisma, actor, teamIdNum, occasion.id);
       const { introduction, workOverview, techStack, closing, extraSections } = detail.summary;
-      const pdf = await renderSummaryPreview({
+      paper = await renderPaper({
         className: team.class.name,
         teamName: team.name,
         memberNames: detail.members,
@@ -186,7 +186,6 @@ export default async function PresentationDetailPage({ params }: { params: Promi
         extraSections,
         images: images.map((i) => ({ x: i.x, y: i.y, width: i.width, height: i.height, data: i.imageData })),
       });
-      paper = pdf.toString("base64");
     } catch (e) {
       console.error(e);
     }

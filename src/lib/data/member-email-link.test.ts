@@ -1,9 +1,9 @@
 import { PrismaPg } from "@prisma/adapter-pg";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
 import { createCallbacks } from "@/lib/auth/callbacks";
 import { linkMemberByEmail, linkUserByEmail } from "@/lib/data/member-email-link";
-import { getMemberLinks } from "@/lib/data/member-link";
+import { getMemberLinks, unlinkMember } from "@/lib/data/member-link";
 import { TeamError, addMember, createTeam, setMemberEmail } from "@/lib/data/teams";
 import { describeDb } from "@/test/describe-db";
 
@@ -134,6 +134,47 @@ describeDb("メールの一致で、メンバー行と生徒の利用者を結�
 
       await setMemberEmail(db, teacher, team.members[0].id, null);
       expect(await linkedUser(db, team.members[0].id)).toBe(d.id);
+    });
+  });
+
+  it("先生が解除すると、行のメールも空になり、次のサインインで結び直されない", async () => {
+    await inTransaction(async (db) => {
+      const a = await seedUser(db, "auto-unlink");
+      const team = await seedTeam(db, ["A"], ["auto-unlink@example.invalid"]);
+      expect(await linkedUser(db, team.members[0].id)).toBe(a.id);
+
+      await unlinkMember(db, teacher, team.members[0].id);
+      const row = await db.teamMember.findUniqueOrThrow({ where: { id: team.members[0].id } });
+      expect(row).toMatchObject({ userId: null, email: null });
+
+      const cb = createCallbacks(db, "example.invalid");
+      await cb.jwt!({ token: {}, account: { provider: "google" }, profile: { email: a.email, name: "a", hd: "example.invalid", email_verified: true } } as never);
+      expect(await linkedUser(db, team.members[0].id)).toBeNull();
+    });
+  });
+
+  it("結びつけが失敗しても、サインインは通る（メールは記録に出さない）", async () => {
+    await inTransaction(async (db) => {
+      const broken = { user: db.user, teamMember: { findUnique: () => Promise.reject(Object.assign(new Error("secret@example.invalid"), { code: "P2022" })) } };
+      const cb = createCallbacks(broken as never, "example.invalid");
+      const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const token = await cb.jwt!({ token: {}, account: { provider: "google" }, profile: { email: "auto-fail@example.invalid", name: "f", hd: "example.invalid", email_verified: true } } as never);
+        expect(token).toMatchObject({ role: "student" });
+        expect(JSON.stringify(spy.mock.calls)).not.toContain("secret@example.invalid");
+      } finally {
+        spy.mockRestore();
+      }
+    });
+  });
+
+  it("メールの中の _ と % は、ふつうの文字として比べる（任意の文字に一致しない）", async () => {
+    await inTransaction(async (db) => {
+      const u = await seedUser(db, "auto_wild");
+      const team = await seedTeam(db, ["A", "B"], ["autoxwild@example.invalid", "auto%@example.invalid"]);
+      expect(await linkedUser(db, team.members[0].id)).toBeNull();
+      expect(await linkedUser(db, team.members[1].id)).toBeNull();
+      expect(await linkUserByEmail(db, u)).toBe(false);
     });
   });
 

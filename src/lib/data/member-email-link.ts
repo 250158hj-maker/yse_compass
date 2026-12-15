@@ -10,7 +10,9 @@ type Db = Pick<PrismaClient, "user" | "teamMember">;
 const isUniqueViolation = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 
 // 大文字小文字は区別しない（Google が返す表記と、先生が打つ表記は揃わないことがある）。前後の空白は、保存のときに除いてある。
+// mode: "insensitive" は ILIKE になり、アドレスの中の _ と % が任意の文字に一致してしまう。DB では広めに取り、小文字にそろえた完全一致でしぼる。
 const sameEmail = (email: string) => ({ equals: email.trim(), mode: "insensitive" as const });
+const norm = (email: string) => email.trim().toLowerCase();
 
 async function linkIfFree(db: Db, memberId: number, userId: number): Promise<boolean> {
   try {
@@ -26,7 +28,7 @@ async function linkIfFree(db: Db, memberId: number, userId: number): Promise<boo
 // サインインした生徒の利用者から、メールが一致する未結びつきの行を探して結ぶ。
 export async function linkUserByEmail(db: Db, user: { id: number; email: string }): Promise<boolean> {
   if (await db.teamMember.findUnique({ where: { userId: user.id }, select: { id: true } })) return false;
-  const rows = await db.teamMember.findMany({ where: { userId: null, email: sameEmail(user.email) }, select: { id: true }, take: 2 });
+  const rows = (await db.teamMember.findMany({ where: { userId: null, email: sameEmail(user.email) }, select: { id: true, email: true } })).filter((m) => norm(m.email!) === norm(user.email));
   return rows.length === 1 ? linkIfFree(db, rows[0].id, user.id) : false;
 }
 
@@ -35,12 +37,11 @@ export async function linkMemberByEmail(db: Db, memberId: number): Promise<boole
   const member = await db.teamMember.findUnique({ where: { id: memberId }, select: { userId: true, email: true } });
   if (!member || member.userId !== null || !member.email) return false;
   // 同じメールの未結びつきの行がほかにもあるときは、どの行か決められないので結ばない（user 側の検査と対になる）。
-  if ((await db.teamMember.count({ where: { userId: null, email: sameEmail(member.email) } })) !== 1) return false;
-  const users = await db.user.findMany({
-    where: { role: "student", email: sameEmail(member.email) },
-    select: { id: true, teamMember: { select: { id: true } } },
-    take: 2,
-  });
+  const rows = (await db.teamMember.findMany({ where: { userId: null, email: sameEmail(member.email) }, select: { email: true } })).filter((m) => norm(m.email!) === norm(member.email!));
+  if (rows.length !== 1) return false;
+  const users = (
+    await db.user.findMany({ where: { role: "student", email: sameEmail(member.email) }, select: { id: true, email: true, teamMember: { select: { id: true } } } })
+  ).filter((u) => norm(u.email) === norm(member.email!));
   if (users.length !== 1 || users[0].teamMember) return false;
   return linkIfFree(db, memberId, users[0].id);
 }

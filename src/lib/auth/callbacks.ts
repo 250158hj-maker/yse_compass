@@ -49,7 +49,14 @@ export function createCallbacks(db: Db, schoolDomain: string): NonNullable<NextA
         if (p) {
           const user = await findOrCreateUser(db, p);
           // 名簿のメールと一致する未結びつきのメンバー行があれば結ぶ（decisions.md 2026-12-15）。先生は対象外。
-          if (user.role === "student") await linkUserByEmail(db, { id: user.id, email: p.email });
+          // 結びつけは補助。失敗してもサインインは通す（例：移行の前にこのコードが動き、email の列が無い）。メールは記録に出さない。
+          if (user.role === "student") {
+            try {
+              await linkUserByEmail(db, { id: user.id, email: p.email });
+            } catch (e) {
+              console.error("メールでの結びつけに失敗（サインインは続ける）:", (e as { code?: string }).code ?? (e as Error).name);
+            }
+          }
           token.userId = user.id;
           token.role = user.role;
         }

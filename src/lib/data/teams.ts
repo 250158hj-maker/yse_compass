@@ -142,7 +142,7 @@ export async function createTeam(db: Db, actor: Actor, input: CreateTeamInput) {
   // 作成とリーダーの指定は 1 まとまりにする（リーダーの指定だけ失敗して、リーダー未設定のチームが残るのを避ける）。
   // リーダーのメンバー行の id は、行ができるまで分からない。複合外部キーのため Prisma の関係 API でも指せない（schema.prisma の Team）ので、
   // 作成のあとに leaderMemberId を直接更新する。
-  return inTransaction(db, async (tx) => {
+  const created = await inTransaction(db, async (tx) => {
     let team;
     try {
       team = await tx.team.create({
@@ -161,14 +161,15 @@ export async function createTeam(db: Db, actor: Actor, input: CreateTeamInput) {
       throw e;
     }
 
-    // すでにサインインしている生徒は、メールが一致すればここで結ぶ（まだなら、サインインのときに結ばれる）。
-    for (const [i, m] of team.members.entries()) if (emails[i]) await linkMemberByEmail(tx, m.id);
-
     if (leaderIndex === undefined) return { id: team.id, leaderMemberId: null, members: team.members };
     const leaderMemberId = team.members[leaderIndex].id;
     await tx.team.update({ where: { id: team.id }, data: { leaderMemberId } });
     return { id: team.id, leaderMemberId, members: team.members };
   });
+  // すでにサインインしている生徒は、メールが一致すればここで結ぶ（まだなら、サインインのときに結ばれる）。
+  // 作成のトランザクションの外で行う: 同時に別の経路で同じ利用者が結ばれて一意制約違反になると、PostgreSQL はトランザクションを中止し、作成ごと失敗する。
+  for (const [i, m] of created.members.entries()) if (emails[i]) await linkMemberByEmail(db, m.id);
+  return created;
 }
 
 // 編集は年度の状態で塞がない（H-55）。

@@ -48,9 +48,10 @@ export async function linkMember(db: Db, actor: Actor, memberId: number, userId:
   }
 }
 
+// email も空にする: 残すと、メールが一致するかぎり、次のサインインで同じ行に結び直される（decisions.md 2026-12-15）。結び直すときは、先生が選ぶ。
 export async function unlinkMember(db: Db, actor: Actor, memberId: number) {
   assertTeacher(actor);
   if (!isId(memberId)) throw new TeamError("invalid_input");
-  const { count } = await db.teamMember.updateMany({ where: { id: memberId }, data: { userId: null } });
+  const { count } = await db.teamMember.updateMany({ where: { id: memberId }, data: { userId: null, email: null } });
   if (count === 0) throw new TeamError("member_not_found");
 }

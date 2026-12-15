@@ -35,6 +35,7 @@
 | 先生の実運用・一次情報を知りたい | `docs/hearing.md` |
 | **12/18（試作版発表会）に向けて何を作るか** | `docs/decisions.md` 2026-11-06 の成功の定義の行 → 同 2026-11-10 の順番と線引きの行 → GitHub のマイルストーン「12/18 試作版発表会」の Issue |
 | **スケジュール・タスクの割り付け** | GitHub の Issue とマイルストーン（書き方は `pm/README.md`。`docs/decisions.md` 2026-12-14 のタスク管理の行） |
+| **PR を作る** | `pm/README.md` の「チームのタスク（GitHub の Issue）の書き方」の「PR とのつなぎ方」（本文の「対応する Issue」の欄に、`Closes #n`／`Refs #n`／「Issue なし：理由」のどれかを、1 行に 1 つ書く（複数の Issue なら複数行）。本文をコマンドで渡して作るとき〔`gh pr create` の `--body`・`--body-file` など〕は PR のテンプレートが入らないので、この欄を自分で書く） |
 
 全ファイルの一覧と役割は **`docs/README.md`**。**進め方の文書（Issue の書き方・`pm/` の手順書の索引）は `pm/README.md`。**
 

@@ -92,7 +92,7 @@ export function TimetableEditor({
       </div>
 
       <div className="mt-3 flex flex-col gap-2" aria-live="polite">
-        {blocked && <InlineNotice tone="info">発表中のため、並び替えはできません。当日の入れ替えは「当日進行」の画面で行います。</InlineNotice>}
+        {blocked && <InlineNotice tone="info">発表中のため、並び替えはできません。当日の入れ替えは「タイムテーブル」の画面で行います。</InlineNotice>}
         {error && <InlineNotice tone="danger">{error}</InlineNotice>}
         {done && !error && !dirty && <InlineNotice tone="info">発表順を保存しました。</InlineNotice>}
         {dirty && !error && <p className="text-xs text-slate-400">未保存の変更があります</p>}

@@ -1,7 +1,7 @@
 # AWS サーバーの下書き — 起動の自動化・バックアップ・メモリの実測
 
 > **位置づけ**：AWS 上のサーバー（`../docs/decisions.md` 2026-11-16 の本番環境の行）へ移すとき、インフラ担当が、権限が渡る前に用意できる分（起動の自動化・バックアップ・メモリの見積り）を、下書きとして置く
-> **確度**：暫定（レビュー未了・鵜呑みにしない）。**AWS の実機で試した範囲は `../docs/findings.md` F-31（2026-12-01）。ほかは試していない**
+> **確度**：暫定（レビュー未了・鵜呑みにしない）。**AWS の実機で試した範囲は `../docs/findings.md` F-31（2026-12-01）と F-32（2026-12-07）、F-34（2026-12-08。PR #421 で追記）。ほかの未確認は、各項の「確かめていないこと」を見る**
 > **正典**：このファイル
 > **更新のしかた**：上書き
 > **主担当**：蒲山（インフラ担当）
@@ -12,8 +12,9 @@
 
 - **決定ではない。** H-77 ①〜④ の方針は、Issue #157 の 2026-11-23 の水戸さんの返事にある（ここには書き写さない）。決定行は、移行で実機を確かめたあとに別の PR で出す。
 - **2026-11-30 にリーダーと合意したこと**（対面。決定行は、移行のあとに出す H-77・P-6 ③④ の PR に入れる。それまでは決定ではない：`AGENTS.md` 禁則4）：①EC2 の起動と停止の担当はインフラ担当。止まったときに戻す人は、一次がインフラ担当、二次がリーダー。二次のために、リーダーにも権限（IAM）を渡す準備をするが、渡せるかは、AWS を貸してくださる先生に伺ってから　②動かすのは、決まった授業の時間（時間は公開の記録に書かない）と、12/04（通しの日）・12/18（発表会の当日）　③DNS（Cloudflare）はリーダーが触り、インフラ担当には DNS の権限を渡さない。12/18 のサブドメインは、Cloudflare のプロキシを通さない「DNS only」で、Elastic IP へ向ける。インフラ担当は、Elastic IP ができたらリーダーに伝える　④証明書は HTTP-01 で取る。80 番も開け、http は https へ転送する　⑤承認済みドメインと redirect URI は、インフラ担当の学校のアカウントで、Google Cloud Console に登録する。所有確認で弾かれたときだけ、リーダーが Search Console でインフラ担当を所有者に足し（DNS に足すレコードはリーダーに渡す）、期間が終わったら外す　⑥12/18 のホスト名は、サブドメインにしたいというリーダーの希望を受けて、インフラ担当（`../docs/design/08-architecture.md` 8-7 の主担当）が決める。ドメインはリーダーから対面で受け取る。どちらもリポジトリには書かない　⑦①〜⑥ は、上の決定行の PR に入れる。下の §5・§6 は、この合意に合わせてある
-- **ここに書くもの**：①メモリの実測（開発 PC）　②起動の自動化（systemd）の下書き　③ `pg_dump` を S3 へ送る下書き　④ 移行のときに直すもの　⑤ 移行の当日のチェックリスト（§6）。
-- **2026-12-01 の実機**（`../docs/findings.md` F-31）：HTTPS を受けているのは nginx で、Caddy は入れてあるが止めている（Caddy を止めていることは F-31 には無く、PR #381 の review thread r4748970734・r4748986268 と `../docs/open-questions.md` H-77 ⑧）。Cloudflare のプロキシ越しで、証明書は Cloudflare のオリジン証明書。**上の合意 ③（DNS only）④（HTTP-01）とは違う形で、合意を改めるかは決まっていない。** 下の Caddy の手順の行（§3・§5 のセキュリティグループの行・§6-3）は、合意の形の下書きとして残してあり、実機の構成ではない。
+- **ここに書くもの**：①メモリの実測（開発 PC）　②起動の自動化（systemd）の下書き　③ `pg_dump` の控えを取る下書き　④ 移行のときに直すもの　⑤ 移行の当日のチェックリスト（§6）。
+- **2026-12-01 の実機**（`../docs/findings.md` F-31）：HTTPS を受けているのは nginx で、Caddy は入れてあるが止めている（Caddy を止めていることは F-31 には無く、PR #381 の review thread r4748970734・r4748986268 と `../docs/open-questions.md` H-77 ⑧）。Cloudflare のプロキシ越しで、証明書は Cloudflare のオリジン証明書。**上の合意 ③（DNS only）④（HTTP-01）とは違う形で、合意を改めるかは決まっていない。** 80 番が要るかは、§5 のセキュリティグループの行を見る。
+- **2026-12-03 の方針**（Issue #157 の同日のコメント。決定ではない）：AWS では Docker を使わず、PostgreSQL をサーバーに直接入れる。HTTPS は nginx のまま受け、Caddy は削除する。**§3・§4・§6 は、この形に書き直した。この形でのセットアップは、2026-12-07 に実機で行った分（DB の切り替え・unit・再起動後の自動起動・Caddy の削除）が `../docs/findings.md` F-32。§4 の控えのスクリプトは、2026-12-08 に実機に置いて流した（F-34。PR #421 で追記）。** S3 のバケットと IAM ロールは、いったん作らない（`../docs/open-questions.md` G-2 の 12/18 までの仮置き ⑤。決定ではない）。 開発環境の `docker-compose.yml` と、教室の PC の手順（`demo-server.md`）は変えない。
 - **手順の元**：いまのデモ環境の立て方は `demo-server.md`。ここは、その差分だけを書く。
 
 ## 2. メモリの実測（開発 PC・2026-11-23）
@@ -33,31 +34,28 @@
 **読み取れること**
 - 動かしている間は、`next-server` 約 165MB ＋ PostgreSQL 約 42MB ＋ 概要集の生成の最大 436MB（`../docs/findings.md` F-17 の実写の画像）で、OS と HTTPS を受ける部分を足しても 2GB に収まる見込み（**見立て**）。
 - **サーバー上でビルドすると、2GB では足りない可能性が高い、と見立てていた**（機械全体で 3.3GB 増えた）。2026-12-01 に EC2（t3.small）でビルドすると、スワップなしで通った（1 回・`available` の最小 363MB：`../docs/findings.md` F-31）。2 コア・2GB の Docker の制限での値は測った（F-25：通ったが、余裕は小さい）。ビルドし直して足りなければ、水戸さんの返事のとおり、4GB に上げるか、ほかの場所（手元の PC・CI）でビルドして運ぶかを選ぶ。
-- 測っていない：同時のアクセス（同時 120 名は、本番の運用の前に回す：#157 の返事）。AWS 上での値は、EC2 でのビルドと起動中のメモリ、テストの中で組んだ概要集の時間（`../docs/findings.md` F-31・どれも 1 回）のほかは測っていない。Server Action の本文の受け取りと、PNG の取り込みのメモリは、それぞれ `../docs/findings.md` F-27（Docker での代用）を見る。重なったときは F-27 でも測っていない。
+- 測っていない：同時のアクセス（同時 120 名は、本番の運用の前に回す：#157 の返事）。AWS 上での値は、EC2 でのビルドと起動中のメモリ、テストの中で組んだ概要集の時間（`../docs/findings.md` F-31・どれも 1 回）と、再起動から使えるまでの時間・テストの流し直し・画面を触ったあとのメモリ（F-32・どれも 1 回）のほかは測っていない。Server Action の本文の受け取りと、PNG の取り込みのメモリは、それぞれ `../docs/findings.md` F-27（Docker での代用）を見る。重なったときは F-27 でも測っていない。
 
 ## 3. 起動の自動化（systemd）の下書き
 
-**目的**：EC2 が起動したとき、PostgreSQL・アプリ・HTTPS を受ける部分が手作業なしで立ち上がる（#157 の返事：通しの前に要る）。**アプリの unit は、2026-12-01 に AWS の実機で、`node` のパスを実際の値にして動かした（`../docs/findings.md` F-31）。** 下の Caddy の項は、実機では使っていない。2026-11-28 に Ubuntu 24.04 のコンテナで、Caddy の公式の apt の手順での導入（下の Caddy の項）と、unit の書き方の検査（`systemd-analyze verify`：6-4）は試した。
+**目的**：EC2 が起動したとき、PostgreSQL・アプリ・nginx が手作業なしで立ち上がる（#157 の返事：通しの前に要る）。**2026-12-01 に AWS の実機で動かしたのは、DB が Docker の形の unit（`../docs/findings.md` F-31）。下の直置きの形は、2026-12-03 に開発 PC の `ubuntu:26.04` のコンテナで `systemd-analyze verify` が通ったところまでで、起動と再起動は、2026-12-07 に実機で確かめた（`../docs/findings.md` F-32）。**
 
-- **PostgreSQL**：`docker-compose.yml` の `restart: unless-stopped` により、Docker が起動すれば DB のコンテナも上がる。Docker を起動時に有効にする（`sudo systemctl enable docker`。`demo-server.md` ステップ 2 と同じ）。
+- **PostgreSQL**：版は、開発と CI にそろえて 16。Ubuntu 26.04 の標準は 18 なので、PostgreSQL の公式の apt リポジトリ（PGDG）から入れる。パッケージで入れると systemd の unit が付く（`postgresql@16-main.service`）。
 - **アプリ**：`/etc/systemd/system/yse-compass.service`（案）
 
 ```ini
 [Unit]
 Description=YSE Compass (next start)
-Wants=network-online.target
-After=network-online.target docker.service
-Requires=docker.service
+Wants=network-online.target postgresql@16-main.service
+After=network-online.target postgresql@16-main.service
 
 [Service]
 User=ubuntu
 WorkingDirectory=/home/ubuntu/workspace/yse_compass
 EnvironmentFile=/home/ubuntu/workspace/yse_compass/.env
 Environment=NODE_ENV=production
-# DB が healthy になるまで待ってから起動する（demo-server.md ステップ 5 の 1 と同じ）。
-ExecStartPre=/usr/bin/docker compose up -d --wait db
 # nvm の node は systemd から見えないので、実際のパス（`which node`）に置き換える。
-# 3000 番は HTTPS を受ける部分からだけ使うので、127.0.0.1 で待ち受ける（-H が無いと全部の宛先で待ち受ける）。
+# 3000 番は nginx からだけ使うので、127.0.0.1 で待ち受ける（-H が無いと全部の宛先で待ち受ける）。
 ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000
 Restart=on-failure
 RestartSec=5
@@ -66,46 +64,64 @@ RestartSec=5
 WantedBy=multi-user.target
 ```
 
-- **ユーザー名・パス**は仮（`ubuntu`）。移行のときに実際の値へ直す。`.env` は、秘密を含むので、権限を `600` にする（`demo-server.md` ステップ 4-2）。
-- **Caddy**：公式のパッケージで入れると、systemd の unit が付く（`caddy.service`。2026-11-28 に、Ubuntu 24.04 のコンテナで公式の apt の手順から入れて、付くことを確かめた。`User=caddy`・`ExecStart=/usr/bin/caddy run --environ --config /etc/caddy/Caddyfile`。既定の `Caddyfile` は `:80` の静的ファイルの配信なので、中身を置き換える）。`Caddyfile` の中身は、移行のときに置く（証明書は HTTP-01・http は https へ転送：§1 の合意 ④。ドメイン名はリポジトリに書かない）。
+- **ユーザー名・パス**は仮（`ubuntu`）。実際の値へ直す。`.env` は、秘密を含むので、権限を `600` にする（`demo-server.md` ステップ 4-2）。
+- **nginx**：Cloudflare のプロキシ越しで受け、証明書は Cloudflare のオリジン証明書（2026-12-01 の実機：§1）。設定ファイルの中身は、ドメイン名を含むので、ここには書かない。
 - **有効にする**：`sudo systemctl daemon-reload` → `sudo systemctl enable --now yse-compass`。**確かめること**：EC2 を 1 回止めて起動し、手を入れずに `/api/health/db` が `{"status":"ok"}` を返すまでの時間を測る（水戸さんの返事が求める「起動から使えるまでの時間」）。
 
-## 4. `pg_dump` を S3 へ送る下書き
+## 4. `pg_dump` の控えを取る下書き
 
-**水戸さんの仮置き（受付の間）**：動かした日ごとに、止める前にその日の分が S3 に入っている（#157 の返事。決定ではない）。
+**水戸さんの仮置き（受付の間）**：`../docs/open-questions.md` G-2 の 12/18 までの仮置き ②・⑤（決定ではない）。S3 は使わず、サーバーの中に控えを取り、止める前に別の場所へも写す。**別の場所の置き場所と消し方は決まっていないので、このスクリプトは、サーバーの中に控えを残すところまで。**
 
-**手元で確かめたこと**（2026-11-23、開発 PC の Docker の DB）：下の `pg_dump` の呼び方で、終了コード 0・約 54KB のダンプができ、`pg_restore --list` でダンプの中身（161 項目）を読めた。**本物の S3 への送信は、していない**（S3 互換のモックへの送信と、失敗したときの動きは、2026-11-24 に Docker で確かめた：`../docs/findings.md` F-25。下のスクリプトの `umask`・`mktemp`・`trap` は、そのとき測った形。最初の `find` で古いダンプを消す行は、2026-11-28 に足し、#357 のレビューの推奨で、`-type f` と `-mmin +60` を足した。時間で絞らないと、いま動いている別の実行のダンプも消し、その実行が失敗する。同じ名前のディレクトリがあると `find` が失敗して、バックアップ全体が止まる）。**戻し（`pg_restore`）は、2026-11-24 に、ローカルで 1 回通した**（`../docs/findings.md` F-24。別のコンテナの DB に戻し、件数・画像の md5・シーケンスが元と同じで、概要集のページ数・ファイル名が同じだった。`prisma migrate status` も通ったが、適用の記録だけを見るので、表や列の欠けは分からない）。
+**手元で確かめたこと**（2026-12-07、開発 PC の使い捨ての `postgres:16-alpine` のコンテナ。`sudo` は、引数を外して実行する代わりのスクリプトに置き換えた）
+
+- 正常：終了コード 0。2 回目を流しても、前の控えが残る。ディレクトリの権限は 700、控えは 600
+- DB が無い・`sudo` がパスワードを求める・ダンプが読めない：終了コード 1。控えは増えず、書きかけも残らない
+- `SIGTERM`：書きかけは残らない。`SIGKILL`：残る。直後の実行では残り、更新日時を 2 時間前にすると次の実行で消える
+- 戻し：同じサーバーの別の DB に `pg_restore --exit-on-error` で戻り、行数が一致した（小さい表 1 つのデータ）
+
+**AWS の実機でも流した**（2026-12-08。コマンドは下と同じで、コメントは減らして置いた）：終了コード 0、控えは 600・ディレクトリは 700。下の戻しの 1 行で別の DB に戻り、`users` と `teams` の行数が元と一致した（`../docs/findings.md` F-34（PR #421 で追記））。**確かめていないこと**：画像が入った DB の戻し、実機での失敗と中断の残り方。
 
 ```bash
 #!/usr/bin/env bash
-# /usr/local/bin/yse-backup.sh（案）。止める前にその日の分を S3 へ送る。
+# /usr/local/bin/yse-backup.sh（案）。止める前に、DB の控えをサーバーの中に残す。
 set -euo pipefail
-cd /home/ubuntu/workspace/yse_compass
-BUCKET="s3://<バケット名>/pg_dump"          # 仮。公開アクセスを塞いだ専用のバケット（バージョニングあり）
-# ダンプに氏名とメールアドレスが入るので、作るファイルを自分だけが読める権限（600）にする。
+# postgres ユーザーが入れない場所にいると sudo -u postgres が警告を出すので、/tmp に移る。
+cd /tmp
+DB="yse_compass"
+DIR="$HOME/yse-backups"
+# ダンプに氏名とメールアドレスが入るので、作るファイルとディレクトリを自分だけが読める権限にする。
 umask 077
-# 前の実行が SIGKILL で止まると trap が動かず、ダンプが残る（findings.md F-25）。古いものだけを最初に消す。
-# -mmin で絞るのは、いま動いている別の実行のダンプを消さないため。60 は 1 回の実行より十分長い値（例）。
-find /tmp -maxdepth 1 -type f -name 'yse_compass-*.dump' -user "$(id -u)" -mmin +60 -delete
-FILE="$(mktemp /tmp/yse_compass-XXXXXX.dump)"
-# 途中で失敗しても（set -e で止まっても）、ダンプを残さない。
-trap 'rm -f "$FILE"' EXIT
+mkdir -p "$DIR"
+# 前の実行が SIGKILL で止まると trap が動かず、書きかけが残る（findings.md F-25）。古いものだけを最初に消す。
+find "$DIR" -maxdepth 1 -type f -name '*.partial' -mmin +60 -delete
+FILE="$DIR/$DB-$(date +%Y%m%d-%H%M%S).dump"
+trap 'rm -f "$FILE.partial"' EXIT
 
-docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$FILE"
-# 空のダンプを送らない。中身が読めることを確かめてから送る。
-docker compose exec -T db pg_restore --list < "$FILE" > /dev/null
-aws s3 cp "$FILE" "$BUCKET/yse_compass-$(date +%Y%m%d-%H%M%S).dump"
+# -n：パスワードを聞かれる設定なら、待たずに失敗させる。ファイルは呼び出し元のユーザーが作る。
+sudo -n -u postgres pg_dump -Fc "$DB" > "$FILE.partial"
+# 中身が読めることを確かめてから、控えの名前にする。
+pg_restore --list "$FILE.partial" > /dev/null
+mv "$FILE.partial" "$FILE"
+ls -l "$DIR"
 ```
 
-- **ダンプには学校のメールアドレスと氏名が入る**（#157 の返事）。バケットは公開アクセスを全部塞ぎ、ダンプは `/tmp` に残さない（上の `trap`。失敗したときと `SIGTERM` でも消える。`SIGKILL` では `trap` が動かずに残るので、60 分より古ければ、次の実行の最初に消す：`../docs/findings.md` F-25。すぐ次の実行では消えない）。EC2 に付ける IAM の権限は、このバケットへの書き込みだけに絞る（案。実機では未確認）。
-- **世代は消さない**（12/18 まで。#157 の返事）。世代数と期間は、G-2 が決まってから。
-- **動かし方**：止める前に手で実行する形から始める。時刻での起動・停止（EventBridge Scheduler。受付の前に入れる）と合わせて、停止の直前に動かす形にするのは、そのとき決める。
-- **戻しの練習**：別のサーバーまたは別の DB に `pg_restore` して、画面で見られるところまで、1 回通す（受付を開ける前）。**`pg_restore` までを、ローカルで 2026-11-24 に通した**（`../docs/findings.md` F-24。画面で見るところまでと、S3 のダンプからの戻しは、未実施）。戻したあとの確かめは、件数・画像の md5・シーケンスの値で行える（`prisma migrate status` は適用の記録だけを見るので、表や列の欠けは分からない。これだけでは確かめにならない）。制約は、戻すと CHECK の式の書き方が変わるので、定義の文字列では比べない（F-24）。
+- **動かし方**：サーバーを止める前に、毎回手で実行する。`sudo` を付けずに実行する（付けると、控えの置き場所が `root` のホームになる）。
+- **ダンプには学校のメールアドレスと氏名が入る**（#157 の返事）。権限を変えず、置き場所が決まるまでは、サーバーの外へ写さない。
+- **備えられる範囲**：控えが同じサーバーの中にある間は、ディスクの故障やサーバーの作り直しには備えられない（G-2 の仮置き ⑤）。
+- **前提**：スクリプトを動かすユーザーが、パスワードなしで `sudo -u postgres` を使えること（2026-12-07 に実機で通った：F-32。サーバーを作り直したら `sudo -n -u postgres true` で確かめる）。
+- **控えは消さない**：何回分残し、どう消すかは決まっていない（G-2 の仮置き ④）。ディスクの空きは `df -h` で見る。
+- **戻しの練習**：置き場所が決まったあとに、手順を直して 1 回行う（G-2 の仮置き ②）。サーバーの中で別の DB に戻す形は次のとおり（`postgres` ユーザーは、600 のファイルを直接は読めないので、`<` で渡す）。画面で見る手順は、まだ作っていない。持ち主の名前は書かずに、元の DB から調べる（実機の役割の名前は、DB の名前と同じではない）。
+
+```bash
+cd /tmp && f=$(ls ~/yse-backups/*.dump | tail -1) && o=$(sudo -u postgres psql -Atc "select pg_get_userbyid(datdba) from pg_database where datname='yse_compass'") && sudo -u postgres createdb -O "$o" yse_restore && sudo -u postgres pg_restore --exit-on-error -d yse_restore < "$f" && echo "restore exit=0"
+```
+
+- 戻したあとの確かめは、件数・画像の md5・シーケンスの値で行う（`prisma migrate status` は適用の記録だけを見るので、これだけでは確かめにならない）。制約は定義の文字列では比べない（F-24）。終わったら、`yse_restore` を消す。
 
 ## 5. 移行のときに直すもの
 
-- **`docker-compose.yml` の `ports`**：2026-11-23 時点では `"5432:5432"`。AWS では `"127.0.0.1:5432:5432"` に限る（#157 の返事）。直す変更は #346。
-- **セキュリティグループ**：80 と 443 を開け、SSH は必要なときだけ、接続元を絞る（H-77 ②）。80 番は、証明書を HTTP-01 で取るためと、http を https へ転送するために開ける（§1 の合意 ④）。
+- **`docker-compose.yml`**：AWS では使わない（2026-12-03 の方針：§1）。開発環境と教室の PC では引き続き使う（`ports` は #346 で `127.0.0.1` に限った）。
+- **セキュリティグループ**：80 と 443 を開け、SSH は必要なときだけ、接続元を絞る（H-77 ②）。2026-11-30 の合意 ④ は、80 番を、証明書を HTTP-01 で取るためと、http を https へ転送するために開けるとしていた。**実機の証明書は Cloudflare のオリジン証明書（§1）なので、HTTP-01 のためには要らない。** 転送のために要るかは、Cloudflare が http の要求をサーバーの 80 番へ送る設定かしだいで、確かめていない（Cloudflare はリーダーが触る）。確かめるまで、実機は 80 番も待ち受けたままにする（F-32）。
 - **`AUTH_URL`**：Docker での代用（Caddy の背後）では、`AUTH_TRUST_HOST=true` だけだと、ルートを直接呼んだときの `redirect_uri` が `https://localhost:3000/...` になり、`AUTH_URL` に公開 URL を入れると公開ホスト名になった（`../docs/findings.md` F-26）。2026-12-01 の実機（nginx の背後）でも同じ結果で、`.env` に `AUTH_URL`（公開 URL）を入れてサインインが通った（F-31）。決定としてどちらを使うかは未決（`../docs/design/08-architecture.md` 8-7-3）。
 - **AWS の料金**：#157 の見積りは米国の参考値だった。**東京の単価を、2026-11-28 に AWS の公開の価格データ（アカウント不要。EC2・EBS は 2026-11-24、VPC は 2026-11-25、S3 は 2026-11-27 の公開分）で引き直した。** 消費税・データ転送・t3 の CPU クレジットの追加料金は含まない。
 
@@ -115,7 +131,7 @@ aws s3 cp "$FILE" "$BUCKET/yse_compass-$(date +%Y%m%d-%H%M%S).dump"
 | EC2 t3.medium（4GB に上げた場合） | 0.0544／時間 | 2.18 | 39.71 |
 | 公開 IPv4（Elastic IP。使用中も、止めている間の未使用も同じ） | 0.005／時間 | 3.65 | 3.65 |
 | EBS gp3（20GB と置く） | 0.096／GB・月 | 1.92 | 1.92 |
-| S3 Standard（ダンプ。約 10MB を 30 個と置く） | 0.025／GB・月 | 0.01 未満 | 0.01 未満 |
+| S3 Standard（ダンプ。約 10MB を 30 個と置く。いまは作らない：§4） | 0.025／GB・月 | 0.01 未満 | 0.01 未満 |
 | **合計（t3.small）** | | **約 6.7** | **約 25.4** |
 | **合計（t3.medium）** | | **約 7.8** | **約 45.3** |
 
@@ -130,7 +146,7 @@ aws s3 cp "$FILE" "$BUCKET/yse_compass-$(date +%Y%m%d-%H%M%S).dump"
 
 **書かないもの**：授業の時間・IP アドレス・ドメイン名・アカウントの ID・秘密の値（どれも公開の記録に載せない）。測った値のうち、載せてよいもの（時間・メモリ）は `../docs/findings.md` に記録する。
 
-**間に合わないとき**：12/04 までに AWS で (8) の経路を確かめられなければ、教室の PC の WSL をデモ環境のままにするフォールバック（`../docs/decisions.md` 2026-11-16 の 2 行目の「引き受けるもの」②。新しい決定は要らない：#157 の返事）。
+**間に合わないとき**：2026-12-11（`../docs/decisions.md` 2026-12-03 の通しの期限の行）までに AWS で (8) の経路を確かめられなければ、教室の PC の WSL をデモ環境のままにするフォールバック（`../docs/decisions.md` 2026-11-16 の 2 行目の「引き受けるもの」②。新しい決定は要らない：#157 の返事）。
 
 ### 6-0. 始める前（権限が渡る前に、そろっているかを見る）
 
@@ -142,56 +158,59 @@ aws s3 cp "$FILE" "$BUCKET/yse_compass-$(date +%Y%m%d-%H%M%S).dump"
 ### 6-1. AWS の資源を作る（通しの前。見立て 1〜2h）
 
 - [ ] EC2：t3.small（x86・2GB）・Ubuntu（版は作るときに決める）。ディスクは EBS gp3（大きさは作るときに決める）
-- [ ] セキュリティグループ：80 番と 443 番を開ける。SSH は必要なときだけ、接続元を絞る（§5）。443 番は、本番の運用を始めるまで、接続元を絞らず、どこからでも受ける（`../docs/decisions.md` 2026-11-30。H-77 ⑦ の決着）。80 番は、証明書を HTTP-01 で取るためと、http を https へ転送するために開ける（§1 の合意 ④）。HTTP-01 では、認証局が学外から 80 番へ問い合わせに来るので、80 番の接続元は絞れない。F-26 の証明書は内部の認証局（`tls internal`）のもので、公開の認証局から取る形は確かめていない。**実行前に知っておくこと**：アプリは 127.0.0.1 で待ち受ける（§3）ので、外から届くのは 6-3 で HTTPS を受ける部分が 80・443 番を受けてから。その時点から、サインインしていない大きな本文の送信でサーバーが止まりうる（`../docs/findings.md` F-27）。手当ては決まっていない（`../docs/open-questions.md` H-77 ⑧。6-6）
+- [ ] セキュリティグループ：80 番と 443 番を開ける。SSH は必要なときだけ、接続元を絞る（§5）。443 番は、本番の運用を始めるまで、接続元を絞らず、どこからでも受ける（`../docs/decisions.md` 2026-11-30。H-77 ⑦ の決着）。80 番の理由と、まだ確かめていないことは §5。**実行前に知っておくこと**：アプリは 127.0.0.1 で待ち受ける（§3）ので、外から届くのは 6-3 で HTTPS を受ける部分が 80・443 番を受けてから。その時点から、サインインしていない大きな本文の送信でサーバーが止まりうる（`../docs/findings.md` F-27）。手当てのうち、HTTPS を受ける部分で大きな送信の同時の数を絞ることは `../docs/decisions.md` 2026-12-08 の行で決めた。残りは決まっていない（`../docs/open-questions.md` H-77 ⑧。6-6）
 - [ ] Elastic IP を取り、EC2 に付ける。**取ったら、リーダーに伝える**（A レコードはリーダーが向ける：§1 の合意 ③。IP はリポジトリに書かない）
 - [ ] 止まったときに二次で戻すリーダーのために、EC2 の起動と停止の権限（IAM）を渡す準備をする（§1 の合意 ①。一次はインフラ担当）。**リーダーに権限を渡せるかは、AWS を貸してくださる先生に伺ってから**（リーダーが伺う）。範囲は、そのとき決める
 - [ ] 東京の料金は、§5 で公開の価格データから引き直した（2026-11-28）。作るときに、料金計算ツールで同じ値か見る
 
 ### 6-2. アプリと DB を立てる（通しの前。見立て 2〜3h）
 
-`demo-server.md` のステップ 2〜5 を、Windows・WSL の部分を除いて流す。**違うところだけ**を下に置く。
+`demo-server.md` のステップ 3〜5 を、Windows・WSL と Docker の部分を除いて流す。**違うところだけ**を下に置く。
 
-- [ ] `docker-compose.yml` の `ports` が `"127.0.0.1:5432:5432"` になっているか（#346 でマージ済みのはず。`git pull` のあとに目で見る）
+- [ ] PostgreSQL 16 を PGDG から入れる。`pg_lsclusters` が `16 main 5432 online`、`systemctl is-enabled postgresql` が `enabled`
+- [ ] アプリ用のユーザーと DB（UTF8）を作り、`listen_addresses` が `localhost` であることを見る。`DATABASE_URL` は `localhost:5432` を指す。パスワードは `/` `+` `=` を含まない形で作る（`demo-server.md` ステップ 4-2 の 2 回目の実測）
+- [ ] `pnpm exec prisma migrate deploy` → `pnpm exec prisma generate` → `pnpm exec prisma migrate status` が最新
 - [ ] `.env` に、`demo-server.md` ステップ 4-2 の値に加えて `AUTH_URL`（公開 URL）を入れる見込み（§5。使うかは未決）。権限は `600`
 - [ ] **DB は持ち込まず、作り直す**（#157 の段取り 2。`../docs/decisions.md` 2026-11-09 の結びつけの行が禁じるのは本番の DB への持ち込み）。`pnpm db:seed` は使わず、`../docs/open-questions.md` P-6 の「デモ環境の DB の用意の案」（先生の行を SQL で入れ、年度は SC-19 で開始する）で用意する
 - [ ] **`pnpm build` のメモリと時間を測る**（F-25 の続き。2GB で落ちたら、4GB に上げるか、ほかの場所でビルドして運ぶかを選ぶ：#157 の返事の 1）。測り方は、ビルドの間に別の端末で `free -m` を見るか、`/usr/bin/time -v` の最大の 1 プロセス（§2 と同じ）。ビルドの前に `free -m` でスワップの有無を見て、一緒に記録する（実機の 2026-12-01 のビルドはスワップなし：F-31）
 - [ ] `curl http://localhost:3000/api/health/db` が `{"status":"ok"}`
 - **注意（チェックの項目ではない。4GB にするかの判断材料として読む）**：2GB で足りるかは、ビルドだけでなく、動かしている間の重い処理（Server Action の本文の受け取り・PNG の取り込み）でも決まる。値と条件は `../docs/findings.md` F-27（Docker での代用で、AWS の実機・HTTPS を受ける部分の背後では確かめていない）。**大きな本文を同時に送る測定はサーバーを落としうるので、当日の手順にはしない**（測るなら、データを入れる前・ほかの人に URL を渡す前に、別に計画する）。本文の上限とその手当ては、`../docs/open-questions.md` H-77 ⑧ で決める（大きさは H-77 ① のまま。`../docs/findings.md` F-27 の 2026-12-01 の追記）
 
-### 6-3. 名前と HTTPS（通しの前。見立て 2〜3h。ドメインの取得が先）
+### 6-3. 名前と HTTPS（通しの前。ドメインの取得が先）
 
-**実機は、下の手順（DNS only・Caddy・HTTP-01）ではない**（§1 の 2026-12-01 の実機の項）。
+**実機の構成は、nginx・Cloudflare のプロキシ・オリジン証明書**（§1 の 2026-12-01 の実機の項。2026-11-30 の合意 ③④ とは違う形で、合意を改める決定行はまだ無い）。
 
-- [ ] 12/18 のサブドメインの A レコードを Elastic IP へ向けてもらう（リーダーが Cloudflare で、**DNS only**〔プロキシを通さない〕で行う：§1 の合意 ③）。プロキシを通す設定のままだと、HTTP-01 の問い合わせが Cloudflare に届き、証明書が取れない原因になりうるので、取れないときはまずここを見る
-- [ ] 名前が Elastic IP に引けることを確かめてから、次の Caddy へ進む（引けないうちに起動すると、証明書の取得が失敗して再試行になり、原因が分かりにくくなる見込み）
-- [ ] HTTPS の終端を置く。**サーバー上の Caddy で行う案**（#157 の案。F-26 で Docker の代用は通した）。**証明書は HTTP-01 で取り、http は https へ転送する**（§1 の合意 ④。決定行は移行のあと）。Caddy は、`Caddyfile` にドメイン名を書くと、既定で公開の認証局から証明書を取り、http を https へ転送する（公式の文書の Automatic HTTPS。AWS の実機では確かめていない）。確かめること：`http://<名前>/` が `https://` へ転送される。証明書の発行元が公開の認証局になっている
-- [ ] Google の承認済みドメインと、redirect URI（`https://<名前>/api/auth/callback/google`）が、いまのクライアントに登録済みか見る（6-0 で始めたもの。`../docs/decisions.md` 2026-11-17）。済んでいなければ、ここで登録する
+- [ ] 12/18 のサブドメインの A レコードが Elastic IP を向いている（DNS はリーダー：§1 の合意 ③）
+- [ ] nginx が有効（`systemctl is-enabled nginx`）で、`sudo nginx -t` が通る。Caddy は削除する
+- [ ] Cloudflare の SSL/TLS が「フル（厳密）」か、リーダーに確かめる（「フル」は、サーバー側の証明書が正しいかを確かめない）
+- [ ] Google の承認済みドメインと、redirect URI（`https://<名前>/api/auth/callback/google`）が、いまのクライアントに登録済みか見る（6-0 で始めたもの。`../docs/decisions.md` 2026-11-17）
 - [ ] `https://<名前>/api/health/db` が、手元の PC のブラウザで `{"status":"ok"}`
 - [ ] 同じ URL を、**学校の PC のブラウザ**で開く（名前が引けて AWS 上のサーバーに届くかを、サインインの前に切り分ける。`../docs/decisions.md` 2026-11-20 の「引き受けるもの」③・`../docs/design/08-architecture.md` 8-7-5 の「未了」）
 
 ### 6-4. サインインと自動の立ち上げ（通しの前。見立て 1〜2h ＋ systemd の分）
 
-- [ ] **ログイン画面のボタンから**サインインを通す（自分の PC と、学校の PC の両方。学校の PC から届くかは未確認）。F-26 で測ったのはルートを直接呼んだ形で、ボタンの経路（Server Action）は測っていない。`redirect_uri_mismatch` が出たら、`AUTH_URL` の値と、Google に登録した URI を突き合わせる
+- [ ] **ログイン画面のボタンから**サインインを通す（自分の PC と、学校の PC の両方。学校の PC・学校のネットワークからは、2026-12-07 に 1 回通った：F-32）。F-26 で測ったのはルートを直接呼んだ形で、ボタンの経路（Server Action）は測っていない。`redirect_uri_mismatch` が出たら、`AUTH_URL` の値と、Google に登録した URI を突き合わせる
 - [ ] 先生のアカウントでサインインし、年度を SC-19 で開始できる
 - [ ] **AWS 上の Ubuntu で、概要の画像の取り込み（sharp）と、画像を載せた概要集の PDF が動く**こと（Issue #121 の項目 5 の残り）。**最低ラインの外**（`../docs/decisions.md` 2026-11-06 の成功の定義の行の③は、概要の画像と概要集の生成を最低ラインに入れず、順番を最後にしている）。時間が無ければ通しのあとに回せる、は見立て
-  - **画面からはまだ試せない**：概要の入力画面（SC-10）に、画像を選ぶ入力が無い（同じ③）。画像を保存できるのは、チームのメンバー行に結びついた生徒だけで（`src/lib/data/summaries.ts`）、6-2 で作り直した DB には先生の行しか無い。PDF は先生だけで、本実装の入口は `GET /api/summary-booklet/<発表会の ID>`（SC-11 の画面はモック）
+  - **画面から試すには、生徒のロールが要る**：概要の入力画面（SC-10）には、画像を選ぶ入力がある（F-33）。画像を保存できるのは、チームのメンバー行に結びついた生徒だけで（`src/lib/data/summaries.ts`）、6-2 で作り直した DB には先生の行しか無い。PDF は先生が、概要集の生成の画面（SC-11）から作る（空の状態は実機で開いた：F-32）
   - **画面なしで確かめる**（#361 のレビューの案。2026-11-28 に開発 PC で、2 ファイル 22 件が通った）：アプリのディレクトリで `pnpm exec vitest run src/lib/data/summary-image.test.ts src/lib/pdf/summary-booklet.test.ts`。どちらも DB を使わない。`demo-server.md` ステップ 5 の `pnpm install --frozen-lockfile` のあとで流す（`NODE_ENV=production` や `--prod` を付けない。`vitest` が devDependencies にあるため。取り込みのテストが読む生成済みの Prisma クライアントも、同じ `pnpm install` の `postinstall`〔`prisma generate`〕で作られる）。JPEG・PNG の取り込み（長辺 1200px の JPEG にする）と、画像を載せた概要集の PDF を組むところまで見る。読み込めるかだけなら `node -e "require('sharp')({create:{width:8,height:8,channels:3,background:'#336699'}}).jpeg().toBuffer().then(b=>console.log('ok',b.length))"`（`ok` が出れば読み込める。取り込みの規則までは見ない）
   - **通ったと言える基準**：上のテストが全部通る。ただし `summary-booklet.test.ts` の「20 チーム分の最悪ケース」は、3 秒以内という時間の判定を持つ（`../docs/decisions.md` 2026-11-06 の生成系の行）。**時間の判定だけが落ちたときは、sharp の失敗とは別に扱い**、テストが出す `20 チーム分：…ms・… ページ` を 6-7 に記録する（AWS 上の生成時間の実測になる：`../docs/findings.md` F-23 の続き）。画面で試せる日は、保存が `invalid_image` にならず、保存した画像が JPEG として読め、PDF に画像が載る（空の枠でない）こと。上げる画像は JPEG か PNG にする（HEIC は受けないので、`invalid_image` が sharp の失敗と見分けられない）
   - **版**：F-17 の「WSL2・Alpine・Debian 12 で通った」は sharp 0.34.5 での記録。アプリが直接使うのは 0.35.5（`package.json`）。記録には版を書く
-- [ ] §3 の systemd を入れる（パスとユーザー名を実際の値へ。`which node` の結果を `ExecStart` に。nvm なら `/home/<ユーザー>/.nvm/versions/node/v24.x.x/bin/node` の形）。入れたら `sudo systemd-analyze verify /etc/systemd/system/yse-compass.service` で書き方を見る（2026-11-28 にコンテナで試すと、`/usr/bin/node` のままでは「not executable」で止まり、実在のパスに直すと通った）。HTTPS を受ける部分の unit（実機は nginx）も有効か見る
+- [ ] §3 の systemd を入れる（パスとユーザー名を実際の値へ。`which node` の結果を `ExecStart` に。nvm なら `/home/<ユーザー>/.nvm/versions/node/v24.x.x/bin/node` の形）。入れたら `sudo systemd-analyze verify /etc/systemd/system/yse-compass.service` で書き方を見る（2026-11-28 にコンテナで試すと、`/usr/bin/node` のままでは「not executable」で止まり、実在のパスに直すと通った）。`postgresql` と `nginx` も有効か見る
 - [ ] **EC2 を 1 回止めて起動し、手を入れずに `/api/health/db` が `{"status":"ok"}` を返すまでの時間を測る**（H-77 の決定行の根拠に添える：#157 の返事）
 
-### 6-5. 通し（遅くとも 12/04）
+### 6-5. 通し（遅くとも 12/11）
 
-- 進め方は `../docs/decisions.md` 2026-11-06 の成功の定義の行と `wbs.md` §8 のとおり（ここには書かない）。起動と停止は、この段階では手で行う（#157 の返事の 4）
+- 進め方は `../docs/decisions.md` 2026-11-06 の成功の定義の行と 2026-12-11 の通しの行、順番の一覧は `run-through-checklist.md`、作業は GitHub Issue #453 のとおり（ここには書かない）。起動と停止は、この段階では手で行う（#157 の返事の 4）
+- 止める前に、§4 のスクリプトを流す
 
 ### 6-6. 受付を開ける前（通しのあと）
 
-- [ ] §4 のスクリプトを、本物の S3 に向けて流す（バケットは公開アクセスを全部塞ぎ、バージョニングあり。IAM はこのバケットへの書き込みだけ）
-- [ ] 別の場所へ戻す練習を 1 回（S3 のダンプから。`../docs/open-questions.md` G-2 の 12/18 までの仮置き ②。確かめ方は §4 の「戻しの練習」）
-- [ ] 時刻での起動と停止を入れる（EventBridge Scheduler の案。動かす時間は §1 の合意 ②。**スケジュールは AWS の中だけに置き、リポジトリに書かない**：#157 の返事の 4）。止める前に §4 のスクリプトが動く形にするかは、そのとき決める（§4）
-- [ ] 古いダンプが `/tmp` に残っていないか見る（§4。`SIGKILL` のときだけ残る）
-- [ ] **ほかのチームに受付を案内する前に、本文の上限の手当てを決めておく**（`../docs/decisions.md` 2026-11-30 は、本番の運用を始めるまで 443 番をどこからでも受けると決め、手当ては `../docs/open-questions.md` H-77 ⑧ に置いた。`../docs/findings.md` F-27：サインインしていない大きな本文の送信で、2GB の `next start` はメモリ不足で強制終了した。手当ての候補と、どれも決めていないことは F-27 の why）。外から届く危険そのものは、受付の案内からではなく、6-3 で HTTPS を受ける部分が 80・443 番を受けた時点から始まる（6-1）
+- [x] §4 のスクリプトを実機に置いて流し、控えがサーバーの中に残ることを見る（止める前に毎回流す）
+- [ ] 別の場所の置き場所と消し方が決まったら、写す手順を §4 に足し、戻しの練習を 1 回する（`../docs/open-questions.md` G-2 の 12/18 までの仮置き ②。受付を開ける前にどこまで要るかは、対面で決める）
+- [ ] 時刻での起動と停止を入れる（EventBridge Scheduler の案。動かす時間は §1 の合意 ②。**スケジュールは AWS の中だけに置き、リポジトリに書かない**：#157 の返事の 4）。AWS の側の権限が要るので、Cheers で組めるかは分かっていない（`../docs/open-questions.md` H-77 ④）。止める前に §4 のスクリプトが動く形にするかは、そのとき決める
+- [ ] 書きかけのファイル（`~/yse-backups/*.partial`）が残っていないか見る（§4。`SIGKILL` のときだけ残る）
+- [ ] **ほかのチームに受付を案内する前に、本文の上限の手当てを決めておく**（`../docs/decisions.md` 2026-11-30 は、本番の運用を始めるまで 443 番をどこからでも受けると決め、手当ては `../docs/open-questions.md` H-77 ⑧ に置いた。`../docs/findings.md` F-27：サインインしていない大きな本文の送信で、2GB の `next start` はメモリ不足で強制終了した。手当ての候補は F-27 の why。そのうち、HTTPS を受ける部分で大きな送信の同時の数を絞ることは `../docs/decisions.md` 2026-12-08 の行で決めた。残りは H-77 ⑧）。外から届く危険そのものは、受付の案内からではなく、6-3 で nginx が 443 番を受けた時点から始まる（6-1）
 
 ### 6-7. 終わったら
 

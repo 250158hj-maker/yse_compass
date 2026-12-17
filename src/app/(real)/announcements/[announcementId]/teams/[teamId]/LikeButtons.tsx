@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { setCommentLikeAction, setPresentationLikeAction, type CommentActionResult } from "@/lib/actions/comments";
 import { commentErrorMessage } from "@/lib/comment-messages";
+import { UNREACHABLE_MESSAGE, callAction } from "@/lib/call-action";
 
 // いいねのボタン（見た目は components/ui/LikeButton.tsx と同じ）。付け外しは Server Action で保存し、成功したらサーバー側の表示を読み込み直す。
 // 押せるかどうかは呼ぶ側（データ層の canLike）が決める。ここでは判定しない。
@@ -13,7 +14,11 @@ function useLikeAction() {
   const [error, setError] = useState<string | null>(null);
   function run(action: () => Promise<CommentActionResult<unknown>>) {
     startTransition(async () => {
-      const result = await action();
+      const result = await callAction(action);
+      if (!result) {
+        setError(UNREACHABLE_MESSAGE);
+        return;
+      }
       if (!result.ok) {
         setError(commentErrorMessage(result.code));
         return;

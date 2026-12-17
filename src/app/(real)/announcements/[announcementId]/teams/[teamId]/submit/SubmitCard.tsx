@@ -5,8 +5,10 @@ import { Badge, LateBadge, StatusBadge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { FormField, fieldClassName } from "@/components/ui/FormField";
+import { MaterialLink } from "@/components/ui/MaterialLink";
 import { InlineNotice } from "@/components/ui/InlineNotice";
 import { submitMaterialAction } from "@/lib/actions/submissions";
+import { useLeaveGuard } from "../summary/use-leave-guard";
 import { useSubmissionAction } from "./use-submission-action";
 
 // サーバー側で、日時は文字にし、テンプレートはリンクにしてよいものだけを渡す（画面では、時刻の比較も URL の判定もしない）。
@@ -16,7 +18,7 @@ export type SlotView = {
   isRequired: boolean;
   deadlineText: string | null;
   templateUrl: string | null;
-  submission: { url: string; firstSubmittedText: string; isLate: boolean } | null;
+  submission: { url: string; openUrl: string | null; firstSubmittedText: string; isLate: boolean } | null;
   // 未提出で、いま提出すると遅延になる（関数が返す値）。
   warnLate: boolean;
 };
@@ -29,6 +31,8 @@ export function SubmitCard({ teamId, slot }: { teamId: number; slot: SlotView })
   const [done, setDone] = useState<string | null>(null);
   const submitted = slot.submission !== null;
   const inputId = `url-${slot.id}`;
+  // 入力欄が、保存してある内容と違う間は、画面を離れる前に確かめる。
+  useLeaveGuard(url.trim() !== (slot.submission?.url ?? ""));
 
   return (
     <Card className="shadow-sm shadow-slate-900/5">
@@ -77,7 +81,16 @@ export function SubmitCard({ teamId, slot }: { teamId: number; slot: SlotView })
             }}
           />
         </FormField>
-        {slot.submission && <p className="mb-3 text-xs text-slate-400">初回提出 {slot.submission.firstSubmittedText}</p>}
+        {slot.submission && (
+          <p className="mb-3 flex flex-wrap items-center gap-x-3 text-xs text-slate-400">
+            初回提出 {slot.submission.firstSubmittedText}
+            {slot.submission.openUrl && (
+              <MaterialLink href={slot.submission.openUrl} className="text-brand-600 hover:underline">
+                提出中の資料を開く
+              </MaterialLink>
+            )}
+          </p>
+        )}
         {slot.warnLate && (
           <div className="mb-3">
             <InlineNotice tone="warning">締切を過ぎているため、提出すると遅延として記録されます。</InlineNotice>

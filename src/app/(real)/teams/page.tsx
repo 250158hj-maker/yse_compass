@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { CardLink } from "@/components/ui/Card";
@@ -46,7 +47,15 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
       <div className="mt-6 space-y-6">
         {!selected && (
           <InlineNotice tone="warning">
-            未アーカイブの年度がありません。チームは、年度セットアップで作られたクラスに属します（開発中は <code>pnpm db:seed</code> で入れられます）。
+            未アーカイブの年度がありません。チームは、年度を開始すると作れるようになります。
+            {user.role === "teacher" && (
+              <>
+                {" "}
+                <Link href="/admin/years" className="font-medium underline">
+                  年度管理へ
+                </Link>
+              </>
+            )}
           </InlineNotice>
         )}
 

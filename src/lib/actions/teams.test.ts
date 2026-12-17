@@ -2,7 +2,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { auth } from "@/auth";
 import { PrismaClient } from "@/generated/prisma/client";
-import { addMemberAction, createTeamAction, renameMemberAction, setLeaderAction, updateTeamAction } from "@/lib/actions/teams";
+import { addMemberAction, createTeamAction, linkMemberAction, renameMemberAction, setLeaderAction, unlinkMemberAction, updateTeamAction } from "@/lib/actions/teams";
 import { getTeam, type Actor } from "@/lib/data/teams";
 import { describeDb } from "@/test/describe-db";
 
@@ -74,6 +74,8 @@ describeDb("チームの Server Action", () => {
     ["addMemberAction", (_, teamId) => addMemberAction(teamId, "追加")],
     ["renameMemberAction", (_, __, memberId) => renameMemberAction(memberId, "改名")],
     ["setLeaderAction", (_, teamId, memberId) => setLeaderAction(teamId, memberId)],
+    ["linkMemberAction", (_, __, memberId) => linkMemberAction(memberId, 1)],
+    ["unlinkMemberAction", (_, __, memberId) => unlinkMemberAction(memberId)],
   ];
 
   describe.each([

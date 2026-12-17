@@ -8,6 +8,7 @@ import { createTeam } from "@/lib/data/teams";
 import { setDisplayOrders } from "@/lib/data/timetable";
 import { setupFiscalYear, type Actor } from "@/lib/data/years";
 import { describeDb } from "@/test/describe-db";
+import { readPdfText } from "@/test/pdf-text";
 
 // DB を使うテスト。流儀は summaries.test.ts と同じ（各テストはトランザクションの中で動かし、最後に取り消す）。
 // PDF の組み方（寸法・画像・あふれ）は pdf/summary-booklet.test.ts が見る。ここは、どのチームを・どの順で束ねるか、認可、了承の扱いを見る。
@@ -117,11 +118,11 @@ describeDb("概要集の生成（SC-11・decisions.md 2026-10-22・2026-10-26）
       expect(bookletRead.images).toBeTruthy();
       expect(plan.included).toEqual(booklet.included);
       expect(plan.skipped).toEqual(booklet.skipped);
-      expect(booklet.pageCount).toBe(3);
+      expect(booklet.pageCount).toBe(5);
     });
   });
 
-  it("スキップするチームがあるときは、了承が無いと生成しない。了承があれば、目次と、入ったチームの数だけの概要ページができる", async () => {
+  it("スキップするチームがあるときは、了承が無いと生成しない。了承があれば、表紙・目次・裏表紙と、入ったチームの数だけの概要ページができる", async () => {
     await inTransaction(async (db) => {
       const s = await setup(db, 9862, ["A", "B", "C"]);
       await submit(db, s.occasionId, s.teams["A"], true);
@@ -130,7 +131,7 @@ describeDb("概要集の生成（SC-11・decisions.md 2026-10-22・2026-10-26）
       await expectError(generateSummaryBooklet(db, teacher, s.occasionId, { skipConfirmed: false }), "skip_not_confirmed");
       const booklet = await generateSummaryBooklet(db, teacher, s.occasionId, { skipConfirmed: true });
       expect(booklet.pdf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
-      expect(booklet.pageCount).toBe(3);
+      expect(booklet.pageCount).toBe(5);
       expect(booklet.included.map((x) => x.teamName)).toEqual(["A", "B"]);
       expect(booklet.skipped.map((x) => x.teamName)).toEqual(["C"]);
     });
@@ -142,8 +143,24 @@ describeDb("概要集の生成（SC-11・decisions.md 2026-10-22・2026-10-26）
       await submit(db, s.occasionId, s.teams["A"]);
       await submit(db, s.occasionId, s.teams["B"]);
       const booklet = await generateSummaryBooklet(db, teacher, s.occasionId, { skipConfirmed: false });
-      expect(booklet.pageCount).toBe(3);
+      expect(booklet.pageCount).toBe(5);
       expect(booklet.skipped).toEqual([]);
+    });
+  });
+
+  it("学科名は空行を除いて表紙に載せ、日付は開催日にする。はじめにを渡すと、そのページが増える", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9866, ["A"]);
+      await submit(db, s.occasionId, s.teams["A"]);
+      await (db as unknown as PrismaClient).eventOccasion.update({ where: { id: s.occasionId }, data: { eventDate: new Date("2026-12-17") } });
+      const booklet = await generateSummaryBooklet(db, teacher, s.occasionId, {
+        skipConfirmed: false,
+        departments: "情報科\r\n\n  ゲーム科  \n",
+        preface: "ごあいさつ",
+      });
+      expect(booklet.pageCount).toBe(5);
+      const cover = (await readPdfText(booklet.pdf))[0].items.map((it) => it.str).join("").replace(/\s/g, "");
+      expect(cover).toContain("情報科ゲーム科2026年12月17日");
     });
   });
 

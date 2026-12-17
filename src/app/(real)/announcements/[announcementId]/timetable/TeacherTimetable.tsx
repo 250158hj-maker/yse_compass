@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { SortableList } from "@/components/timetable/SortableList";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { InlineNotice } from "@/components/ui/InlineNotice";
 import { setCurrentPresentationAction, setDisplayOrdersAction } from "@/lib/actions/timetable";
 import { TimetableRow, type TimetableRowData } from "./TimetableRow";
@@ -21,6 +22,8 @@ export function TeacherTimetable({
   currentPresentationId: number | null;
 }) {
   const { run, pending, error } = useTimetableAction();
+  // 「進行を終える」は、「発表中」と「発表済み」の表示が全部消えるので、確認してから実行する。最後の発表の「発表を終える」は当日の通常の操作なので、確認しない。
+  const [confirmingEnd, setConfirmingEnd] = useState(false);
   const serverIds = rows.map((r) => r.presentationId);
   const signature = rows.map((r) => `${r.presentationId}:${r.displayOrder}:${r.isCurrent ? 1 : 0}`).join(",");
 
@@ -66,12 +69,22 @@ export function TeacherTimetable({
                 発表を終える
               </Button>
             )}
-            <Button variant="secondary" disabled={pending} onClick={() => setCurrent(null)}>
+            <Button variant="secondary" disabled={pending} onClick={() => setConfirmingEnd(true)}>
               進行を終える
             </Button>
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmingEnd}
+        onClose={() => setConfirmingEnd(false)}
+        onConfirm={() => setCurrent(null)}
+        title="進行を終えますか？"
+        description="「発表中」が外れ、「発表済み」の表示も消えます。"
+        confirmLabel="進行を終える"
+        confirmVariant="danger"
+      />
 
       {error && (
         <div className="mt-3">

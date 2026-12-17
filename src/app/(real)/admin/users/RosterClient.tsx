@@ -11,6 +11,7 @@ import { InlineNotice } from "@/components/ui/InlineNotice";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { registerTeacherAction, unregisterTeacherAction, type TeacherActionResult } from "@/lib/actions/teachers";
 import { teacherErrorMessage } from "@/lib/teacher-messages";
+import { UNREACHABLE_MESSAGE, callAction } from "@/lib/call-action";
 
 type Person = { id: number; name: string; email: string };
 type Teacher = Person & { isSelf: boolean; canUnregister: boolean };
@@ -29,7 +30,11 @@ export function RosterClient({ teachers, candidates }: { teachers: Teacher[]; ca
 
   function run(action: () => Promise<TeacherActionResult<unknown>>, successText: string) {
     startTransition(async () => {
-      const result = await action();
+      const result = await callAction(action);
+      if (!result) {
+        setNotice({ tone: "danger", text: UNREACHABLE_MESSAGE });
+        return;
+      }
       if (!result.ok) {
         setNotice({ tone: "danger", text: teacherErrorMessage(result.code) });
         return;

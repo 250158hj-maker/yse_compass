@@ -26,8 +26,8 @@ import { SummaryForm } from "./SummaryForm";
 //   - 保存できたら、「概要を提出しました。」（更新は「概要を更新しました。」）を出す。SC-09 と同じ形（docs/decisions.md 2026-11-06 の SC-09 の行を、SC-10 にも広げる）。
 //   - 遅延の印（関数の isLate）。SC-09・SC-06 と同じ扱い。
 //   - プレビュー（04 の SC-10「できること」）：サーバーで組んだ、そのチームの 1 ページの PDF（previewSummaryAction）を、紙面として見せる。HTML で別に組んだプレビューは置かない。
-//     画像は、紙面の上で位置と大きさを指定する（decisions.md 2026-11-30 の概要ページの形の行）。画像を足すと、その場で保存（提出）し（保存＝提出で下書きは作らない：Issue #98 の 2026-11-05 の回答）、
-//     位置・大きさ・削除は「更新する」で保存する。
+//     画像は、紙面の上で位置と大きさを指定する（decisions.md 2026-11-30 の概要ページの形の行）。画像の足し・位置・大きさ・削除は、「提出する／更新する」で保存する（保存＝提出で下書きは作らない：Issue #98 の 2026-11-05 の回答）。
+//     画像を足しただけでは保存しない。
 // 含めない:
 //   - 提出時の 1 ページの判定：システムは判定せず、提出を断らない（decisions.md 2026-11-30 の同じ行の④。提出するチームがプレビューで確かめる）。
 //   - 使用技術の「一覧から選ぶ形＋その他」（decisions.md 2026-10-22・T-3）：保存の型（summaries.tech_stack）と一覧の項目が決まっていない（06 の主担当に委ねられている）。関数は文章 1 つを受けるので、文章で入力する。
@@ -119,8 +119,8 @@ export default async function SummaryPage({ params }: { params: Promise<{ announ
         }}
       />
 
-      <Link href={`/announcements/${occasion.id}`} className="mt-6 inline-block text-sm text-brand-600 hover:underline">
-        ← 発表会の詳細へ戻る
+      <Link href="/" className="mt-6 inline-block text-sm text-brand-600 hover:underline">
+        ← ホームへ戻る
       </Link>
     </div>
   );

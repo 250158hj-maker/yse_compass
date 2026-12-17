@@ -12,6 +12,9 @@ const messages: Record<Code, string> = {
   member_not_found: "メンバーが見つかりません。画面を読み込み直してください。",
   duplicate_team_name: "同じクラスに、同じ名前のチームがあります。",
   leader_not_in_team: "リーダーにできるのは、そのチームのメンバーだけです。",
+  user_not_linkable: "結べるのは、生徒のアカウントだけです。画面を読み込み直してください。",
+  user_already_linked: "そのアカウントは、別のメンバーに結ばれています。そのチームで解除してから結んでください。",
+  member_already_linked: "このメンバーは、すでにアカウントに結ばれています。画面を読み込み直してください。",
 };
 
 export function teamErrorMessage(code: Code): string {

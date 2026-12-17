@@ -1,13 +1,15 @@
 import sharp from "sharp";
 import { expect, it } from "vitest";
-import { PDFDocument } from "pdf-lib";
-import { composeBooklet, renderSummaryBooklet, renderSummaryPreview, type BookletTeam } from "@/lib/pdf/summary-booklet";
+import { renderSummaryBooklet, renderSummaryPreview, type BookletTeam } from "@/lib/pdf/summary-booklet";
 import { readPdfText } from "@/test/pdf-text";
 
 // 5-2 の仮置きの組み方が、実際に PDF になることを見る。見た目（行の切れ目・字の大きさ）は、PDF を目で見て確かめる。
 // ここで確かめるのは、日本語と画像が入ること・1 チーム 1 ページに固定してはみ出しを切ること（decisions.md 2026-11-30 の概要ページの形の行 ②）・目次とページ番号・
 // 生成の時間（decisions.md 2026-11-06：20 チーム分で 3 秒以内）。
-// ページ数は、先頭の目次を含む（decisions.md 2026-11-24）。
+// ページ数は、表紙・目次・裏表紙を含む（このファイルでは「はじめに」を空にしている）。前後のページの中身は summary-booklet-front.test.ts が見る。
+
+const render = (teams: BookletTeam[]) =>
+  renderSummaryBooklet(teams, { fiscalYear: 2026, date: { year: 2026, month: 12, day: 17 }, departments: [], preface: "" });
 
 async function jpeg(color: string): Promise<Uint8Array> {
   return sharp({ create: { width: 1200, height: 675, channels: 3, background: color } }).jpeg().toBuffer();
@@ -37,36 +39,36 @@ function team(over: Partial<BookletTeam> = {}): BookletTeam {
   };
 }
 
-it("日本語の概要が、目次と 1 チーム 1 ページの PDF になる", async () => {
-  const { pdf, pageCount } = await renderSummaryBooklet([team()]);
+it("日本語の概要が、前後のページと 1 チーム 1 ページの PDF になる", async () => {
+  const { pdf, pageCount } = await render([team()]);
   expect(pdf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
-  expect(pageCount).toBe(2);
+  expect(pageCount).toBe(4);
 });
 
-it("目次 1 ページと、チームの数だけの概要ページができる", async () => {
-  const { pageCount } = await renderSummaryBooklet([team(), team({ teamName: "B" }), team({ teamName: "C" })]);
-  expect(pageCount).toBe(4);
+it("表紙・目次・裏表紙と、チームの数だけの概要ページができる", async () => {
+  const { pageCount } = await render([team(), team({ teamName: "B" }), team({ teamName: "C" })]);
+  expect(pageCount).toBe(6);
 });
 
 it("画像 0・1・2 枚のどれでも 1 ページに収まる", async () => {
   const a = await jpeg("#336699");
   const b = await jpeg("#993366");
   for (const images of [[], [placed(a)], [placed(a), placed(b, 300, 300)]]) {
-    const { pageCount } = await renderSummaryBooklet([team({ images })]);
-    expect(pageCount).toBe(2);
+    const { pageCount } = await render([team({ images })]);
+    expect(pageCount).toBe(4);
   }
 });
 
 it("空の芯の欄と、長い英数字の連なりがあっても作れる", async () => {
-  const { pageCount } = await renderSummaryBooklet([
+  const { pageCount } = await render([
     team({ introduction: null, workOverview: "x".repeat(400), techStack: null, closing: null, workTitle: null }),
   ]);
-  expect(pageCount).toBe(2);
+  expect(pageCount).toBe(4);
 });
 
 it("字数があふれても、そのチームは 1 ページで、あふれた文字は出さない（はみ出しは切る）", async () => {
-  const { pdf, pageCount } = await renderSummaryBooklet([team({ introduction: zen(4000), closing: "最後の節の文" })]);
-  expect(pageCount).toBe(2);
+  const { pdf, pageCount } = await render([team({ introduction: zen(4000), closing: "最後の節の文" })]);
+  expect(pageCount).toBe(4);
   const text = (await readPdfText(pdf)).flatMap((p) => p.items.map((it) => it.str)).join("");
   expect(text).toContain("はじめに");
   expect(text).not.toContain("最後の節の文");
@@ -77,19 +79,19 @@ it("画像は、紙面の端をまたいでも・紙面の外でも、ページ�
   const a = await jpeg("#336699");
   const b = await jpeg("#993366");
   // 左上へはみ出す・下端をまたぐ（次のページへ送られずに 1 ページ目に出る）。
-  const { pdf, pageCount } = await renderSummaryBooklet([team({ images: [placed(a, -60, -40, 300, 200), placed(b, 450, 700, 200, 300)] })]);
-  expect(pageCount).toBe(2);
+  const { pdf, pageCount } = await render([team({ images: [placed(a, -60, -40, 300, 200), placed(b, 450, 700, 200, 300)] })]);
+  expect(pageCount).toBe(4);
   expect(imageCount(pdf)).toBe(2);
   // 紙面の完全に外でも、ページは増え続けない。
-  const outside = await renderSummaryBooklet([team({ images: [placed(a, 50, 900, 200, 300)] })]);
-  expect(outside.pageCount).toBe(2);
+  const outside = await render([team({ images: [placed(a, 50, 900, 200, 300)] })]);
+  expect(outside.pageCount).toBe(4);
 });
 
 it("文字の切れる位置は、画像の有無と位置で変わらない", async () => {
   const a = await jpeg("#336699");
   const lastText = async (images: BookletTeam["images"]) => {
-    const { pdf } = await renderSummaryBooklet([team({ introduction: zen(4000), images })]);
-    const page = (await readPdfText(pdf))[1];
+    const { pdf } = await render([team({ introduction: zen(4000), images })]);
+    const page = (await readPdfText(pdf))[2];
     return page.items.filter((it) => it.y > 48).map((it) => it.str).join("").length;
   };
   const none = await lastText([]);
@@ -115,7 +117,7 @@ it("末尾近くの 1 バイトだけが違う画像も、チームごとに別�
     copy[copy.length - 10] = 0x80 + i;
     return copy;
   });
-  const { pdf } = await renderSummaryBooklet(images.map((image, i) => team({ teamName: `T${i}`, images: [placed(image)] })));
+  const { pdf } = await render(images.map((image, i) => team({ teamName: `T${i}`, images: [placed(image)] })));
   expect(imageCount(pdf)).toBe(5);
 });
 
@@ -136,91 +138,26 @@ it("20 チーム分の最悪ケース（全欄が上限近く・画像 2 枚・�
       images: [placed(a), placed(b, 300, 300)],
     });
   const started = performance.now();
-  const { pageCount } = await renderSummaryBooklet(Array.from({ length: 20 }, (_, i) => worst(i)));
+  const { pageCount } = await render(Array.from({ length: 20 }, (_, i) => worst(i)));
   const elapsed = performance.now() - started;
   console.log(`20 チーム分：${Math.round(elapsed)}ms・${pageCount} ページ`);
-  expect(pageCount).toBe(21);
+  expect(pageCount).toBe(23);
   expect(elapsed).toBeLessThan(3000);
 }, 20000);
 
-it("各チームの最初のページの番号は、目次を 1 として通しで数える", async () => {
-  const { teamStartPages } = await renderSummaryBooklet([team({ teamName: "A" }), team({ teamName: "B" }), team({ teamName: "C" })]);
-  expect(teamStartPages).toEqual([2, 3, 4]);
+it("1 チームの字数があふれても、あふれた分のページは残さない", async () => {
+  const { pageCount, pdf } = await render([team({ teamName: "A" }), team({ teamName: "B", introduction: zen(4000) }), team({ teamName: "C" })]);
+  expect(pageCount).toBe(6);
+  expect(await readPdfText(pdf)).toHaveLength(6);
 });
 
-it("1 チームの字数があふれても、番号は 1 チーム 1 ページで続けて数える（あふれた分のページは数えない）", async () => {
-  const { teamStartPages, pageCount, tocNumbersDropped } = await renderSummaryBooklet([
-    team({ teamName: "A" }),
-    team({ teamName: "B", introduction: zen(4000) }),
-    team({ teamName: "C" }),
-  ]);
-  expect(teamStartPages).toEqual([2, 3, 4]);
-  expect(pageCount).toBe(4);
-  expect(tocNumbersDropped).toBe(false);
-});
-
-it("目次が複数ページになっても、番号は一致する", async () => {
-  const teams = Array.from({ length: 80 }, (_, i) => team({ teamName: `チーム ${i}` }));
-  const { teamStartPages, pageCount, tocNumbersDropped } = await renderSummaryBooklet(teams);
-  const tocPages = teamStartPages[0] - 1;
+it("目次が複数ページになっても、全チームのページと裏表紙が残る", async () => {
+  const { pdf, pageCount } = await render(Array.from({ length: 80 }, (_, i) => team({ teamName: `チーム ${i}` })));
+  const pages = await readPdfText(pdf);
+  const tocPages = pageCount - 80 - 2;
   expect(tocPages).toBeGreaterThan(1);
-  expect(pageCount).toBe(tocPages + 80);
-  expect(teamStartPages[79]).toBe(tocPages + 80);
-  expect(tocNumbersDropped).toBe(false);
+  expect(pages.at(-1)!.items.map((it) => it.str).join("")).toBe("横浜システム工学院専門学校");
 }, 30000);
-
-// 偽の pass が返す PDF（ページを捨てる処理が読めるように、白紙のページを並べた本物の PDF にする）。
-async function blankPdf(pages: number): Promise<Buffer> {
-  const doc = await PDFDocument.create();
-  for (let i = 0; i < pages; i++) doc.addPage();
-  return Buffer.from(await doc.save());
-}
-
-it("番号を入れて組むと目次のページ数が変わったときは、その生成では番号の欄を落として組み直す", async () => {
-  const pdf = await blankPdf(4);
-  const calls: [number[] | null, number[] | null][] = [];
-  const pass = async (numbers: number[] | null, toc: number[] | null) => {
-    calls.push([numbers, toc]);
-    // 1 回目は目次 1 ページ、番号を入れた 2 回目は目次 2 ページ（目次の番号の桁が増えて、目次があふれた場合の想定）。番号の欄を落とすと 1 ページに戻る。
-    const starts = calls.length === 2 ? [3, 4] : [2, 3];
-    return { pdf, starts };
-  };
-  const result = await composeBooklet(pass, 2);
-  expect(calls).toEqual([
-    [null, [0, 0]],
-    [[2, 3], [2, 3]],
-    [null, null],
-    [[2, 3], null],
-  ]);
-  expect(result.tocNumbersDropped).toBe(true);
-  expect(result.teamStartPages).toEqual([2, 3]);
-  expect(result.pageCount).toBe(3);
-});
-
-it("最初のページの番号が取れなかった（全部 0 のまま）ときは、数えられないので失敗にする", async () => {
-  const pdf = await blankPdf(2);
-  const pass = async () => ({ pdf, starts: [0, 0] });
-  await expect(composeBooklet(pass, 2)).rejects.toThrow("数えられなかった");
-});
-
-it("目次のページ数が変わらなければ、2 回組んで終わる（番号の欄を落とさない）。チームの 2 ページ目以降は捨てる", async () => {
-  const pdf = await blankPdf(5);
-  const calls: [number[] | null, number[] | null][] = [];
-  const pass = async (numbers: number[] | null, toc: number[] | null) => {
-    calls.push([numbers, toc]);
-    // 1 番目のチームが 3 ページにあふれた場合（目次 1・チーム 1 が 2〜4・チーム 2 が 5）。
-    return { pdf, starts: [2, 5] };
-  };
-  const result = await composeBooklet(pass, 2);
-  expect(calls).toEqual([
-    [null, [0, 0]],
-    [[2, 3], [2, 3]],
-  ]);
-  expect(result.tocNumbersDropped).toBe(false);
-  expect(result.teamStartPages).toEqual([2, 3]);
-  expect(result.pageCount).toBe(3);
-  expect((await PDFDocument.load(result.pdf)).getPageCount()).toBe(3);
-});
 
 it("本文の高さは、ページ番号を足しても・1 ページに切る形にしても変わらない（1 ページに収まる境目は、足す前と同じ 2020 字）", async () => {
   // 全角の introduction だけのチーム（メンバー 1 人）で、足す前の部品を 10 字刻みで測った境目（2020 字まで 1 ページ・2030 字で 2 ページ）。
@@ -229,8 +166,8 @@ it("本文の高さは、ページ番号を足しても・1 ページに切る�
   const only = (n: number) =>
     team({ teamName: "T", memberNames: ["a"], workTitle: "題", introduction: zen(n), workOverview: null, techStack: null, closing: null });
   const fits = async (n: number) => {
-    const pages = await readPdfText((await renderSummaryBooklet([only(n)])).pdf);
-    return pages[1].items.map((it) => it.str).join("").split("").filter((c) => c === "あ").length === n;
+    const pages = await readPdfText((await render([only(n)])).pdf);
+    return pages[2].items.map((it) => it.str).join("").split("").filter((c) => c === "あ").length === n;
   };
   expect(await fits(2020)).toBe(true);
   expect(await fits(2030)).toBe(false);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -14,6 +14,8 @@ import { commentErrorMessage } from "@/lib/comment-messages";
 import type { listPresentationComments } from "@/lib/data/comments";
 import { formatDateTime } from "@/lib/format";
 import { CommentLikeButton } from "./LikeButtons";
+import { UNREACHABLE_MESSAGE, callAction } from "@/lib/call-action";
+import { useLeaveGuard } from "./summary/use-leave-guard";
 
 type Data = Awaited<ReturnType<typeof listPresentationComments>>;
 type CommentItem = Data["comments"][number];
@@ -34,9 +36,36 @@ export function CommentSection({ teamId, occasionId, data }: { teamId: number; o
   const [editDraft, setEditDraft] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<number | null>(null);
 
+  // 投稿欄・返信欄に書きかけがあるか、編集中の内容を変えた間は、画面を離れる前に確かめる。
+  const editingBody = data.comments.flatMap((c) => [c, ...c.replies]).find((c) => c.id === editingId)?.body ?? "";
+  useLeaveGuard(Boolean(newBody.trim() || replyDraft.trim()) || (editingId !== null && editDraft !== editingBody));
+
+  // 「…」メニューは、外を押すか Esc で閉じる。
+  useEffect(() => {
+    if (menuOpenId === null) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!(e.target instanceof Element && e.target.closest("[data-comment-menu]"))) setMenuOpenId(null);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      document.activeElement?.closest("[data-comment-menu]")?.querySelector("button")?.focus();
+      setMenuOpenId(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpenId]);
+
   function run(action: () => Promise<CommentActionResult<unknown>>, onSuccess?: () => void) {
     startTransition(async () => {
-      const result = await action();
+      const result = await callAction(action);
+      if (!result) {
+        setError(UNREACHABLE_MESSAGE);
+        return;
+      }
       if (!result.ok) {
         setError(commentErrorMessage(result.code));
         return;
@@ -88,7 +117,7 @@ export function CommentSection({ teamId, occasionId, data }: { teamId: number; o
                 {item.editedAt && !item.isDeleted && "(編集済み)"}
               </span>
               {showMenu && (
-                <div className="relative">
+                <div className="relative" data-comment-menu>
                   <button
                     type="button"
                     aria-label="コメントのメニュー"
@@ -116,7 +145,9 @@ export function CommentSection({ teamId, occasionId, data }: { teamId: number; o
                       {item.canDelete && (
                         <button
                           type="button"
-                          onClick={() => {
+                          onClick={(e) => {
+                            // 確認のダイアログは閉じたとき開く前の場所へ戻すので、メニューと一緒に消えるこのボタンから「…」へ移しておく。
+                            e.currentTarget.closest("[data-comment-menu]")?.querySelector("button")?.focus();
                             setMenuOpenId(null);
                             setDeleteTarget(item.id);
                           }}
@@ -157,10 +188,12 @@ export function CommentSection({ teamId, occasionId, data }: { teamId: number; o
   }
 
   const total = data.comments.length;
+  // 見出しの件数は、返信も数え、削除されたものは数えない。
+  const count = data.comments.flatMap((c) => [c, ...c.replies]).filter((c) => !c.isDeleted).length;
 
   return (
     <section className="mt-8">
-      <SectionHeading>コメント({total})</SectionHeading>
+      <SectionHeading>コメント({count})</SectionHeading>
 
       {error && (
         <div className="mb-3">
@@ -230,15 +263,35 @@ export function CommentSection({ teamId, occasionId, data }: { teamId: number; o
               )}
 
               {comment.canReply && replyingId === comment.id && (
-                <div className="ml-11 mt-3 flex gap-2">
+                <form
+                  className="ml-11 mt-3 flex items-end gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    reply(comment.id);
+                  }}
+                >
                   <label htmlFor={`reply-${comment.id}`} className="sr-only">
                     返信を入力
                   </label>
-                  <input id={`reply-${comment.id}`} className={fieldClassName} placeholder="返信を入力" value={replyDraft} onChange={(e) => setReplyDraft(e.target.value)} />
-                  <Button variant="primary" onClick={() => reply(comment.id)} disabled={!replyDraft.trim() || pending}>
+                  <textarea
+                    id={`reply-${comment.id}`}
+                    // 改行した分だけ欄を伸ばす（対応していないブラウザは rows で、対応しているブラウザは field-sizing で）。
+                    className={`${fieldClassName} field-sizing-content max-h-40`}
+                    rows={Math.min(6, replyDraft.split("\n").length)}
+                    placeholder="返信を入力"
+                    value={replyDraft}
+                    onChange={(e) => setReplyDraft(e.target.value)}
+                    // Enter で送信、Shift+Enter で改行。日本語の変換を決める Enter では送らない（Safari は、その Enter で isComposing が false になるので、keyCode も見る）。
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+                      e.preventDefault();
+                      if (replyDraft.trim() && !pending) reply(comment.id);
+                    }}
+                  />
+                  <Button type="submit" variant="primary" className="shrink-0 whitespace-nowrap" disabled={!replyDraft.trim() || pending}>
                     送信
                   </Button>
-                </div>
+                </form>
               )}
             </Card>
           ))}

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { YearActionResult } from "@/lib/actions/years";
 import { yearErrorMessage } from "@/lib/year-messages";
+import { UNREACHABLE_MESSAGE, callAction } from "@/lib/call-action";
 
 // Server Action を呼んで、失敗したら日本語のメッセージにする。成功したらサーバー側の表示を読み込み直す。
 export function useYearAction() {
@@ -13,7 +14,11 @@ export function useYearAction() {
 
   function run<T>(action: () => Promise<YearActionResult<T>>, onSuccess?: (data: T) => void) {
     startTransition(async () => {
-      const result = await action();
+      const result = await callAction(action);
+      if (!result) {
+        setError(UNREACHABLE_MESSAGE);
+        return;
+      }
       if (!result.ok) {
         setError(yearErrorMessage(result.code));
         return;

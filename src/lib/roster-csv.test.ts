@@ -16,6 +16,22 @@ describe("parseRoster", () => {
   });
 });
 
+describe("parseRoster の読めない入力", () => {
+  it("氏名の欄に @ がある行があれば、1 人も返さない", () => {
+    expect(parseRoster("000001,a@example.com,山田 太郎\n000002,鈴木 花子,b@example.com\n")).toEqual([]);
+  });
+
+  it("列の足りない行と氏名の空の行は、行の番号を返す（すべて空の行は数えない）", () => {
+    const roster = parseRoster("000001,a@example.com,山田 太郎\n000002,b@example.com\n\n,,\n000003,c@example.com, \n");
+    expect(roster.map((r) => r.name)).toEqual(["山田 太郎"]);
+    expect(roster.skippedLines).toEqual([2, 5]);
+  });
+
+  it("閉じていない引用符は、読み込み失敗にする", () => {
+    expect(() => parseRoster('000001,a@example.com,"山田 太郎\n000002,b@example.com,TARO TEST\n')).toThrow();
+  });
+});
+
 describe("decodeRosterBytes", () => {
   it("UTF-8 でなければ Shift_JIS として読む", () => {
     // 「山田」の Shift_JIS

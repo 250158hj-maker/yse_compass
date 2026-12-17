@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { fieldClassName } from "@/components/ui/FormField";
-import type { RosterEntry } from "@/lib/roster-csv";
+import { InlineNotice } from "@/components/ui/InlineNotice";
+import type { Roster, RosterEntry } from "@/lib/roster-csv";
 
 // 読み込んだ名簿から、氏名を検索してチェックで選ぶ。名簿はこの画面の中だけで持ち、保存も送信もしない。
 export function RosterPicker({
@@ -10,7 +11,7 @@ export function RosterPicker({
   selectedIds,
   onToggle,
 }: {
-  roster: RosterEntry[];
+  roster: Roster;
   selectedIds: Set<number>;
   onToggle: (entry: RosterEntry, checked: boolean) => void;
 }) {
@@ -46,6 +47,13 @@ export function RosterPicker({
         {shown.length === 0 && <li className="py-1 text-sm text-slate-500">当てはまる氏名がありません。</li>}
       </ul>
       <p className="mt-1 text-xs text-slate-500">名簿は {roster.length} 人。この画面の中だけで使い、保存しません。</p>
+      {roster.skippedLines && (
+        <div role="alert" className="mt-2">
+          <InlineNotice tone="warning">
+            氏名を読めなかった行が {roster.skippedLines.length} 行あります（{roster.skippedLines.join("、")} 行目）。
+          </InlineNotice>
+        </div>
+      )}
     </div>
   );
 }

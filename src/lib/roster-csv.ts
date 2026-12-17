@@ -3,6 +3,8 @@
 // studentNumber は、同姓同名を画面で見分けるためだけに使う。
 
 export type RosterEntry = { id: number; studentNumber: string; name: string };
+// skippedLines は、氏名が読めずに飛ばした行の番号（1 始まり。引用符の中の改行は数えない）。無ければ付けない。
+export type Roster = RosterEntry[] & { skippedLines?: number[] };
 
 // 文字コードは記録に無い（hearing.md §19-4）ので、UTF-8 として読めなければ Shift_JIS として読む。
 export function decodeRosterBytes(bytes: ArrayBuffer): string {
@@ -36,14 +38,27 @@ function parseCsv(text: string): string[][] {
       field = "";
     } else field += c;
   }
+  // 閉じていない引用符は、後ろの行が 1 つの欄にまとまるので、読み込み失敗にする。
+  if (quoted) throw new Error("unclosed quote");
   if (field !== "" || row.length > 0) rows.push([...row, field]);
   return rows;
 }
 
-// 氏名の欄が無い行・空の行は飛ばす。氏名は、前後の空白を除いて連続した空白を 1 つにまとめるだけで、表記は変えない。
-export function parseRoster(text: string): RosterEntry[] {
-  return parseCsv(text.replace(/^﻿/, ""))
-    .map((cols) => ({ studentNumber: (cols[0] ?? "").trim(), name: (cols[2] ?? "").trim().replace(/\s+/g, " ") }))
+// 氏名の欄が無い行・空の行は飛ばし、行の番号を skippedLines に入れる（すべて空の行は数えない）。
+// 氏名の欄に @ がある行があれば、列の並びが違うとみなして 1 人も返さない（アドレスを氏名として保存しないため）。
+// 氏名は、前後の空白を除いて連続した空白を 1 つにまとめるだけで、表記は変えない。
+export function parseRoster(text: string): Roster {
+  const rows = parseCsv(text.replace(/^﻿/, "")).map((cols, i) => ({
+    line: i + 1,
+    blank: cols.every((c) => c.trim() === ""),
+    studentNumber: (cols[0] ?? "").trim(),
+    name: (cols[2] ?? "").trim().replace(/\s+/g, " "),
+  }));
+  if (rows.some((r) => r.name.includes("@"))) return [];
+  const roster: Roster = rows
     .filter((r) => r.name !== "")
-    .map((r, id) => ({ id, ...r }));
+    .map(({ studentNumber, name }, id) => ({ id, studentNumber, name }));
+  const skippedLines = rows.filter((r) => r.name === "" && !r.blank).map((r) => r.line);
+  if (skippedLines.length > 0) roster.skippedLines = skippedLines;
+  return roster;
 }

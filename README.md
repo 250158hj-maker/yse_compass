@@ -48,11 +48,11 @@ docker compose down -v     # 停止 + DB データも削除
 
 ## プロジェクト運営
 
-**スケジュール・WBS・タスクの割り付けは `pm/`。** 設計の正典（`docs/`）とは分けてある（2026-09-10 決定・[`docs/decisions.md`](docs/decisions.md)）。
+**チームのタスクと期日は GitHub の Issue とマイルストーン**（書き方は [`pm/README.md`](pm/README.md)。`docs/decisions.md` 2026-12-14 のタスク管理の行で `pm/` から移した）。**`pm/` は進め方の手順書。** 設計の正典（`docs/`）とは分けてある（2026-09-10 決定・[`docs/decisions.md`](docs/decisions.md)）。
 
 | 知りたいこと | 見るファイル |
 | --- | --- |
-| いつ・誰が・何を・どの順でやるか | [`pm/README.md`](pm/README.md) |
-| WBS・タスク台帳・依存・稼働時間 | [`pm/wbs.md`](pm/wbs.md) |
+| 進め方の手順書・Issue の書き方 | [`pm/README.md`](pm/README.md) |
+| 自分の担当のタスク | `gh issue list --assignee @me` |
 
 リポジトリでの作業ルール（正典マップ・禁則・役割分担）は [`CLAUDE.md`](CLAUDE.md) にある。

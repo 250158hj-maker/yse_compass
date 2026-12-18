@@ -15,7 +15,8 @@ const EXPANDED_W = 900;
 export type Placement = { x: number; y: number; width: number; height: number };
 // keep は、保存済みの画像の並びの番号（display_order）。
 // slot は、どの欄の下に置いているか（保存はしない。null は、置き場所がまだ決まっていない。紙面を組むと、いちばん近い欄の下に決まる）。
-export type PlacedImage = Placement & { keep: number; slot?: string | null };
+// まだ保存していない画像は、keep に負の番号を入れ、file と、画面に出すための url を持つ。
+export type PlacedImage = Placement & { keep: number; slot?: string | null; file?: File; url?: string };
 
 export type PaperSection = { id: string; heading: string; lines: number };
 
@@ -188,7 +189,7 @@ export function SummaryPaper({
     const id = ++seq.current;
     const timer = setTimeout(async () => {
       try {
-        const res = await previewSummaryAction(teamId, occasionId, { ...input, images: images.map(({ keep, x, y, width: w, height: h }) => ({ keep, x, y, width: w, height: h })) });
+        const res = await previewSummaryAction(teamId, occasionId, { ...input, images: images.filter((im) => !im.file).map(({ keep, x, y, width: w, height: h }) => ({ keep, x, y, width: w, height: h })) });
         if (id !== seq.current) return;
         if (!res.ok) {
           pdfRef.current = null;
@@ -367,8 +368,10 @@ export function SummaryPaper({
                   top: im.y * scale,
                   width: im.width * scale,
                   height: im.height * scale,
+                  // まだ保存していない画像は、組んだ紙面に入っていないので、手元のファイルを枠の中に出す。
+                  ...(im.url ? { backgroundImage: `url(${im.url})`, backgroundSize: "contain", backgroundPosition: "center", backgroundRepeat: "no-repeat" } : {}),
                   // 掴んでいる画像は、少し浮かせる。ほかの画像は、欄と同じ動きでよける。
-                  ...(film && film.images[i] ? { ...slice(film.images[i].x, film.images[i].y), backgroundSize: `${(width * im.width) / film.images[i].width}px ${(((width * PAGE_H) / PAGE_W) * im.height) / film.images[i].height}px`, backgroundPosition: `${(-film.images[i].x * scale * im.width) / film.images[i].width}px ${(-film.images[i].y * scale * im.height) / film.images[i].height}px` } : {}),
+                  ...(!im.url && film && film.images[i] ? { ...slice(film.images[i].x, film.images[i].y), backgroundSize: `${(width * im.width) / film.images[i].width}px ${(((width * PAGE_H) / PAGE_W) * im.height) / film.images[i].height}px`, backgroundPosition: `${(-film.images[i].x * scale * im.width) / film.images[i].width}px ${(-film.images[i].y * scale * im.height) / film.images[i].height}px` } : {}),
                   ...(drag?.index === i ? { scale: "1.04", boxShadow: "0 10px 24px rgb(0 0 0 / .25)", zIndex: 1 } : { transition: film ? `top .45s ${SPRING}` : undefined }),
                 }}
               >

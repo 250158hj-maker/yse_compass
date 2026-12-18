@@ -13,8 +13,10 @@ import { SectionHeading } from "@/components/ui/SectionHeading";
 import { requireSessionUser } from "@/lib/auth/session";
 import { CommentError, listPresentationComments } from "@/lib/data/comments";
 import { getOccasion } from "@/lib/data/occasions";
+import { getOwnTeam } from "@/lib/data/own-team";
 import { getPresentationDetail } from "@/lib/data/presentation-detail";
 import { listOccasionPresentations } from "@/lib/data/presentation-list";
+import { getSummaryImages } from "@/lib/data/summaries";
 import { SubmissionError } from "@/lib/data/submissions";
 import { getTeam } from "@/lib/data/teams";
 import { formatDateTime } from "@/lib/format";
@@ -25,11 +27,13 @@ import type { AnnouncementPhase } from "@/lib/types";
 import { isValidUrl } from "@/lib/url";
 import { CommentSection } from "./CommentSection";
 import { PresentationLikeButton } from "./LikeButtons";
+import { renderPaper } from "./paper-cache";
+import { SummaryPaperView } from "./SummaryPaperView";
 
 // 対応: docs/design/04-screen.md SC-12（発表詳細・チーム × 発表会）／docs/requirements.md §3-5。Issue #184（モックの画面を本番仕様にする）。第 1 段階に、第 2 段階（概要の本文）を足した。
 // 見た目はモックのまま、データは data 層（getOccasion・getTeam・getPresentationDetail）、ユーザーは requireSessionUser から読む。画面で権限や公開の判定をしない。
 // 公開前の資料を聴く生徒に返さない線引きは関数が持つ（forbidden）。拒否されたときは、案内だけを出す。
-// 出すもの: 見出し（発表会・チーム名・作品名・クラス・リーダー・メンバー）、提出済みの資料のリンク（初回提出日時。締切後に差し替えがあれば最終更新日時。別タブで開く）、概要（はじめに・作品概要・自由な欄・開発環境・終わりに。入力のある項目だけ。初回提出日時）。
+// 出すもの: 見出し（発表会・チーム名・作品名・クラス・リーダー・メンバー）、提出済みの資料のリンク（初回提出日時。締切後に差し替えがあれば最終更新日時。別タブで開く）、概要（概要集と同じ紙面。画像と、本文が空の自由な欄の見出しも出る。文字だけの表示は「文字で読む」に畳む。初回提出日時）、自チームの生徒には、資料と概要の枠のすぐ上に「資料を編集」「概要を編集」のリンク。
 // 含めない（関数がまだ無い、または列が無い）:
 //   - 作品の説明：DB に列が無い（H-49 の先行方針）。
 //   - 資料の「未提出」の行：関数は、提出済みのリンクだけを返す（04 の SC-12 のとおり）。
@@ -53,7 +57,10 @@ function summarySections(s: {
     ...s.extraSections,
     { heading: "開発環境", body: s.techStack ?? "" },
     { heading: "終わりに", body: s.closing ?? "" },
-  ].filter((x) => x.body.trim() !== "");
+  ]
+    // 紙面の画像をよけるための空き（本文の末尾の改行と幅の無い文字）は、文字の表示では出さない。
+    .map((x) => ({ ...x, body: x.body.replace(/\n*\u200b[\n\u200b]*$/, "") }))
+    .filter((x) => x.body.trim() !== "");
 }
 
 export default async function PresentationDetailPage({ params }: { params: Promise<{ announcementId: string; teamId: string }> }) {
@@ -148,6 +155,52 @@ export default async function PresentationDetailPage({ params }: { params: Promi
     );
   };
 
+  // 自分のチームの発表かどうか（編集へのリンクを出すか）。
+  const own = await getOwnTeam(prisma, actor);
+  const isOwnTeam = own.kind === "member" && own.team.id === teamIdNum;
+
+  // 自チームの生徒に、枠のすぐ上（右寄せ）に出す編集へのリンク。
+  const editLink = (page: "submit" | "summary", label: string) => (
+    <div className="mb-2 text-right">
+      <Link href={`/announcements/${occasion.id}/teams/${teamIdNum}/${page}`} className="text-sm text-brand-600 underline underline-offset-4">
+        {label}
+      </Link>
+    </div>
+  );
+
+  // 概要の紙面。画像を見られる人の線引きは、getSummaryImages が持つ。組めなかったときは、文字だけの表示にする。
+  let paper: string | null = null;
+  if (detail.summary) {
+    try {
+      const images = await getSummaryImages(prisma, actor, teamIdNum, occasion.id);
+      const { introduction, workOverview, techStack, closing, extraSections } = detail.summary;
+      paper = await renderPaper({
+        className: team.class.name,
+        teamName: team.name,
+        memberNames: detail.members,
+        workTitle: detail.workTitle,
+        introduction,
+        workOverview,
+        techStack,
+        closing,
+        extraSections,
+        images: images.map((i) => ({ x: i.x, y: i.y, width: i.width, height: i.height, data: i.imageData })),
+      });
+    } catch (e) {
+      console.error(e);
+    }
+  }
+  const summaryText = detail.summary && (
+    <div className="flex flex-col gap-4">
+      {summarySections(detail.summary).map((s, i) => (
+        <div key={i}>
+          <h3 className="text-sm font-medium text-slate-900">{s.heading}</h3>
+          <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">{s.body}</p>
+        </div>
+      ))}
+    </div>
+  );
+
   return (
     <div className="mx-auto max-w-4xl">
       {breadcrumbs}
@@ -175,6 +228,7 @@ export default async function PresentationDetailPage({ params }: { params: Promi
 
       <section className="mt-6">
         <SectionHeading>資料</SectionHeading>
+        {isOwnTeam && editLink("submit", "資料を編集")}
         {detail.links.length === 0 ? (
           <EmptyState message="まだ資料が提出されていません。" />
         ) : (
@@ -205,20 +259,28 @@ export default async function PresentationDetailPage({ params }: { params: Promi
         )}
       </section>
 
-      {detail.summary && (
+      {(detail.summary || isOwnTeam) && (
         <section id="summary" className="mt-8 scroll-mt-20">
           <SectionHeading>概要</SectionHeading>
+          {isOwnTeam && editLink("summary", "概要を編集")}
+          {!detail.summary ? (
+            <EmptyState message="まだ概要が提出されていません。" />
+          ) : (
           <Card>
-            <div className="flex flex-col gap-4">
-              {summarySections(detail.summary).map((s, i) => (
-                <div key={i}>
-                  <h3 className="text-sm font-medium text-slate-900">{s.heading}</h3>
-                  <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">{s.body}</p>
-                </div>
-              ))}
-            </div>
+            {paper ? (
+              <>
+                <SummaryPaperView data={paper} label={`${team.name}の概要の紙面`} />
+                <details className="mt-2">
+                  <summary className="cursor-pointer text-sm text-brand-600">文字で読む</summary>
+                  <div className="mt-3">{summaryText}</div>
+                </details>
+              </>
+            ) : (
+              summaryText
+            )}
             <p className="mt-4 text-xs text-slate-400">初回提出 {formatDateTime(detail.summary.firstSubmittedAt.toISOString())}</p>
           </Card>
+          )}
         </section>
       )}
 

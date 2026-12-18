@@ -24,7 +24,7 @@ export const linesFor = (height: number) => Math.max(2, Math.ceil((height + PAD 
 
 // すき間が無いときの、欄の上端と下端（紙面の上からの pt）。
 export type Section = { id: string; start: number; end: number };
-export type Slotted = { slot?: string | null; y: number; height: number };
+export type Slotted = { slot?: string | null; x: number; y: number; width: number; height: number };
 
 export type Arranged<T> = { images: T[]; gaps: Record<string, number>; tops: number[]; bottom: number };
 
@@ -55,7 +55,23 @@ export function sectionsFromRows(rows: Row[], sections: { id: string; heading: s
   });
 }
 
+// 同じ欄の下の画像（y の順）を、行にまとめる。次の 2 つを満たす画像は、同じ行（横並び）になる。
+//   ・縦の範囲が、その行と半分以上（小さい方の高さの）重なっている  ・行の中のどの画像とも、左右が重なっていない
+// 並びは、画像の位置から毎回導く（保存するのは位置だけで、並び方の値は持たない）。
+function toRows<T extends Slotted>(here: { im: T; i: number }[]) {
+  const rows: { top: number; bottom: number; members: { im: T; i: number }[] }[] = [];
+  for (const m of here) {
+    const row = rows.find((r) => Math.min(r.bottom, m.im.y + m.im.height) - Math.max(r.top, m.im.y) >= Math.min(r.bottom - r.top, m.im.height) / 2 && r.members.every((o) => m.im.x >= o.im.x + o.im.width || m.im.x + m.im.width <= o.im.x));
+    if (row) {
+      row.members.push(m);
+      row.bottom = Math.max(row.bottom, m.im.y + m.im.height);
+    } else rows.push({ top: m.im.y, bottom: m.im.y + m.im.height, members: [m] });
+  }
+  return rows;
+}
+
 // slot のある画像を、その欄のすぐ下に置き、欄のすき間の行数を返す。slot の無い画像は、そのまま。
+// 横並びの画像（同じ行）は上端をそろえ、すき間は、その行でいちばん高い画像の高さで数える。
 export function arrange<T extends Slotted>(sections: Section[], images: T[]): Arranged<T> {
   const next = [...images];
   const gaps: Record<string, number> = {};
@@ -63,11 +79,11 @@ export function arrange<T extends Slotted>(sections: Section[], images: T[]): Ar
   let added = 0;
   for (const s of sections) {
     tops.push(s.start + added);
-    const here = images.map((im, i) => ({ im, i })).filter((x) => x.im.slot === s.id).sort((a, b) => a.im.y - b.im.y);
+    const here = images.map((im, i) => ({ im, i })).filter((x) => x.im.slot === s.id).sort((a, b) => a.im.y - b.im.y || a.im.x - b.im.x);
     let lines = 0;
-    for (const { im, i } of here) {
-      next[i] = { ...im, y: s.end + added + lines * LINE + PAD };
-      lines += linesFor(im.height);
+    for (const row of toRows(here)) {
+      for (const { im, i } of row.members) next[i] = { ...im, y: s.end + added + lines * LINE + PAD };
+      lines += linesFor(Math.max(...row.members.map((m) => m.im.height)));
     }
     if (lines > 0) gaps[s.id] = lines;
     added += lines * LINE;
@@ -85,7 +101,7 @@ export function nearestSlot<T extends Slotted>(sections: Section[], images: T[],
   let best: string | null = null;
   let distance = Infinity;
   for (const s of sections) {
-    const tried = images.map((im, i) => (i === index ? { ...im, slot: s.id, y: Number.MAX_SAFE_INTEGER } : im));
+    const tried = images.map((im, i) => (i === index ? { ...im, slot: s.id } : im));
     const placed = arrange(sections, tried).images[index];
     const d = Math.abs(placed.y + placed.height / 2 - centerY);
     if (d < distance) {

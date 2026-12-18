@@ -9,7 +9,7 @@ import { MAX_SUMMARY_IMAGES } from "@/lib/summary-image-rules";
 
 // 対応: docs/requirements.md §3-3（概要の入力）・design/04-screen.md SC-10（S1 のみ）。
 // 先行方針で組んでいる（06 の列は現行のまま。決着したら変わる箇所は、各項の先行方針に書かれた範囲）:
-//   H-37 概要の本文は L2 の 6 欄（はじめに・作品概要・使用技術・終わりに＋チームが見出しを付ける自由な欄）。字数の上限は実装しない（H-53 の先行方針）／
+//   H-37 概要の本文は L2 の 6 欄（はじめに・作品概要・使用技術・終わりに＋チームが見出しを付ける自由な欄）。字数の上限は実装しない（H-53 の先行方針。1 ページに収めるための上限の話で、サーバーを守る上限は別にある：MAX_SUMMARY_TEXT_LENGTH）／
 //   H-52・H-53 概要の画像は summary_images（06 6-3・暫定）に、サーバーが縮めた JPEG だけを保存する（元の画像は保存しない）。枚数・形式・容量・縮小の値は
 //     H-53 ①④ が未決の間の仮置きで、summary-image-rules.ts の 1 か所に置く。画像は本文の欄に数えない（画像だけの保存は empty_summary）。
 //     images を指定しない保存は画像を変えず、配列を渡すとその配列で入れ替える（空の配列は全部消す）。画像だけを変えた保存でも最終更新日時を進める（06 の注）／
@@ -55,9 +55,14 @@ type ParsedSummary = {
   extraSections: ExtraSection[];
 };
 
+// 本文の 1 欄（見出しを含む）の文字数の上限。**1 ページに収めるための値ではなく、サーバーを守るための値**（極端に長い本文は、プレビューと概要集の PDF の組み立てを重くする）。
+// 普通の使い方では届かない大きさにする（紙面 1 ページに入る本文は、1 欄あたり数百字）。H-37 の「字数の上限は実装しない」とは別の話。保存とプレビューは parseInput を通るので、ここ 1 か所で守る。
+export const MAX_SUMMARY_TEXT_LENGTH = 10_000;
+
 // NUL 文字（\0）は PostgreSQL が拒み、SubmissionError ではない例外（P2039）になるので、入力の誤りにする。
 function text(value: unknown): string {
   if (typeof value !== "string" || value.includes("\0")) throw new SubmissionError("invalid_input");
+  if (value.length > MAX_SUMMARY_TEXT_LENGTH) throw new SubmissionError("text_too_long");
   return value.trim();
 }
 

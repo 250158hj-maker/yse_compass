@@ -4,7 +4,7 @@ import { auth } from "@/auth";
 import { isId } from "@/lib/ids";
 import { prisma } from "@/lib/prisma";
 import { linkMember, unlinkMember } from "@/lib/data/member-link";
-import { TeamError, addMember, createTeam, renameMember, setLeader, updateTeam, type Actor, type CreateTeamInput, type TeamErrorCode } from "@/lib/data/teams";
+import { TeamError, addMember, createTeam, renameMember, setLeader, setMemberEmail, updateTeam, type Actor, type CreateTeamInput, type TeamErrorCode } from "@/lib/data/teams";
 
 // 対応: docs/requirements.md §3-8。規則と認可の本体は lib/data/teams.ts にある（一次防衛線）。ここは、サインイン済みのロールを
 // 取り出して渡し、TeamError を画面が扱える結果に直すだけの薄い層。
@@ -37,6 +37,7 @@ export async function createTeamAction(input: CreateTeamInput) {
     isOptional(input.workTitle, (v) => v === null || isText(v)) &&
     Array.isArray(input.members) &&
     input.members.every(isText) &&
+    isOptional(input.memberEmails, (v) => Array.isArray(v) && v.every((e) => e === null || isText(e))) &&
     isOptional(input.leaderIndex, Number.isInteger);
   return run(valid, (actor) => createTeam(prisma, actor, input));
 }
@@ -46,8 +47,12 @@ export async function updateTeamAction(teamId: number, input: { name?: string; w
   return run(valid, (actor) => updateTeam(prisma, actor, teamId, input));
 }
 
-export async function addMemberAction(teamId: number, name: string) {
-  return run(isId(teamId) && isText(name), (actor) => addMember(prisma, actor, teamId, name));
+export async function addMemberAction(teamId: number, name: string, email?: string | null) {
+  return run(isId(teamId) && isText(name) && isOptional(email, (v) => v === null || isText(v)), (actor) => addMember(prisma, actor, teamId, name, email));
+}
+
+export async function setMemberEmailAction(memberId: number, email: string | null) {
+  return run(isId(memberId) && (email === null || isText(email)), (actor) => setMemberEmail(prisma, actor, memberId, email));
 }
 
 export async function renameMemberAction(memberId: number, name: string) {

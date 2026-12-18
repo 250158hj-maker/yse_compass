@@ -211,7 +211,7 @@ readlink -f "$(command -v docker)"; docker info --format '{{.OperatingSystem}} /
 ## ステップ 3. Node・pnpm
 
 ```bash
-# [Ubuntu] Node（版はリポジトリの .nvmrc の 24）
+# [Ubuntu] Node（版はリポジトリの .nvmrc に従う）
 nvm install 24
 node -v
 # pnpm（corepack。Node 26 には付いてこないので先に入れる。バージョンは package.json の packageManager に従う）
@@ -221,7 +221,7 @@ corepack --version
 ```
 
 - `nvm` が無ければ、nvm の公式の手順で入れる（https://github.com/nvm-sh/nvm の Installing and Updating）。nvm を入れたら、Ubuntu の端末を開き直す（`nvm` コマンドが効くようにするため）。**1 回目は、nvm の導入・`nvm install 24`・`corepack enable` を未実測**（すでに入っていた nvm・Node・corepack を確かめただけ）。**2 回目で、`nvm install 24`（v24.22.1）と `corepack enable` は通った。nvm の導入そのものは未実測のまま**（記録に残っていない）。**`npm install -g corepack` は、このサーバーでは未実測。** 手元の PC で、Node 26 に corepack が無いことと、入れて `corepack enable` を打つと、`packageManager` のとおりの版の pnpm が出ることだけ確かめた。
-- **合格の基準**：`node -v` が `v24.x`（10/23 は v24.22.0）。Node のバージョンの根拠は、リポジトリの `.nvmrc`（`24`）。
+- **合格の基準**：`node -v` が `v24.x`（10/23 は v24.22.0）。Node のバージョンの根拠は、リポジトリの `.nvmrc`。
 - **pnpm の確認は、ステップ 4 でリポジトリに入ってから行う**（`pnpm -v` が `package.json` の `packageManager` と同じ版であること）。
 - **リポジトリの外で `pnpm -v` を打つと、別の版が出る**（10/23 は 12.15.0。corepack が「ダウンロードしてよいか」と聞いたので `y` で進めた）。**問題ではない。** `packageManager` の指定はリポジトリの中でだけ効く。
 

@@ -238,18 +238,19 @@ cd /tmp && f=$(ls ~/yse-backups/*.dump | tail -1) && o=$(sudo -u postgres psql -
 ### 7-1. 戻し先を先に作る
 
 - [ ] §4 のスクリプトで、DB の控えを取る（`sudo` を付けずに実行する。控えができて、読めることを確かめてから次へ）
-- [ ] 旧ビルドを退避する：アプリのディレクトリで `cp -a .next ~/yse-prev-next`（空きは 7-0 で確かめた分）。**あわせて、いまのコミット（7-0 で控えた値）と、unit の `ExecStart` の行を、サーバーの外の手元のメモに写す**
+- [ ] 旧ビルドを退避する：**先に `~/yse-prev-next` が無いことを見る**（あると `cp -a` が入れ子にする。前回の退避が残っていれば、名前を変えてから）。そのうえで、アプリのディレクトリで `cp -a .next ~/yse-prev-next`（空きは 7-0 で確かめた分）。**あわせて、いまのコミット（7-0 で控えた値）と、unit の `ExecStart` の行を、サーバーの外の手元のメモに写す**
 - [ ] **旧 Node.js（24）を残す。`nvm uninstall 24…` や、`/usr/local` の旧バイナリの削除をしない。** 戻し方の「ExecStart を旧パスへ戻す」が、これに頼る
-- [ ] 戻す時間の目安を決める：入れ替えの途中で `/api/health/db` が通らず、原因が数分で分からないときは、7-4 で戻す
+- [ ] **戻す期限を、サーバーの外のメモに書く。** 戻し方に要る時間を見積もる：A は止める→退避を戻す→起動の数手、B はそれに `ExecStart` と `daemon-reload` が加わる、C は `pnpm install` とビルドのやり直し（F-31 のビルドは約 40 秒）。**どれも実機で測っていないので、余裕を多めに置く。** サーバーが動いている時間の終わりから、最も長い C の分を引いた時刻を「この時刻までに 7-3 が通らなければ戻す」とし、時刻はメモにだけ書く（公開の場所には書かない）
+- [ ] **ビルドのメモリが足りなかったときの選択肢を、入れ替えの前に決める**：(a) スワップを足す　(b) 別の場所（開発 PC など、同じ Node.js の版）でビルドして `.next` を運ぶ。インスタンスを 4GB にするのは、AWS を貸してくださる先生の領域で、費用も増えるので、ここでは選ばない
 
 ### 7-2. 入れ替える
 
 1. [ ] **アプリを止める**：`sudo systemctl stop yse-compass`（ビルドのメモリのため）
-2. [ ] サーバーのリポジトリを `origin/main` の先頭にする（#475 が入ったもの。更新の順は `demo-server.md` の「更新して起動し直すとき」）
-3. [ ] Node.js 26 を、旧版を残したまま並べて入れる。nvm なら `nvm install 26`（`.nvmrc` が `26` なので、アプリのディレクトリでは `nvm install`）。**入れた版を控える**（2026-12-18 に手元で nvm が最新の LTS として示した版は 26.15.1。実機でも同じ版になるとは限らない）
+2. [ ] サーバーのリポジトリは、**動いているコミット（7-0 で控えた値）に、#475 の変更だけを足した形**にする。戻し方 A・B はコミットを戻さないので、ほかの変更が入った先頭へ進めると、旧ビルドと新しい `node_modules` の組み合わせになる。`origin/main` の先頭が「動いているコミット＋#475 だけ」ならそのまま `git pull`（更新の順は `demo-server.md` の「更新して起動し直すとき」）。違うときは、動いているコミットから切ったブランチに、#475 のコミットだけを `git cherry-pick` する
+3. [ ] Node.js 26 を、旧版を残したまま並べて入れる。nvm なら `nvm install 26`（`.nvmrc` が `26` なので、アプリのディレクトリでは `nvm install`）。**入れた版を控える**（手元で nvm が最新の LTS として示した版は 26.15.1。実機でも同じ版になるとは限らない）
 4. [ ] pnpm を使えるようにする。Corepack が無いときは、`npm install -g pnpm@<package.json の packageManager の版>`。**Corepack の手当て全体は #459 の別の項目で決める。ここでは、実機で動いた方法を記録する**
-5. [ ] `pnpm install --frozen-lockfile`（`postinstall` で `prisma generate` が走る）。続けて `pnpm exec prisma migrate status`：入れ替えだけなら、未適用は無いはず
-6. [ ] `pnpm build`。**時間と、メモリの余裕（`free -m`）を控える**（F-31 の 40 秒・余裕約 360MB と並べる）。失敗したら、7-4 の A で戻す
+5. [ ] `pnpm install --frozen-lockfile`（`postinstall` で `prisma generate` が走る）。続けて `pnpm exec prisma migrate status`：入れ替えだけなら、未適用は無いはず。**未適用が並んだら、`migrate deploy` はせず、入れ替えを止めて切り分ける**（適用すると、戻し方 B・C では DB が戻らない。マイグレーションを含むコミットとは別の日に分ける）
+6. [ ] `pnpm build`。**時間と、メモリの余裕（`free -m`）を控える**（F-31 の 40 秒・余裕約 360MB と並べる）。失敗したら、7-4 の A で戻す。メモリ不足が原因なら、7-1 で決めた選択肢（スワップ・別の場所でのビルド）に進む
 7. [ ] unit の `ExecStart` の node のパスを、26 の実パスに直す（`which node` が、そのシェルでどの版を指すかを見てから）。`sudo systemd-analyze verify /etc/systemd/system/yse-compass.service` で書き方を見て、`sudo systemctl daemon-reload`
 8. [ ] `sudo systemctl start yse-compass`
 
@@ -262,17 +263,17 @@ cd /tmp && f=$(ls ~/yse-backups/*.dump | tail -1) && o=$(sudo -u postgres psql -
 - [ ] **サインインを通した画面**：先生のアカウントで、ログイン画面のボタンからサインインし、年度の画面とタイムテーブルが開く（完了の条件）
 - [ ] 概要の画像の取り込み（sharp）と概要集の PDF：6-4 の「画面なしで確かめる」のテストを、26 で流す（`pnpm exec vitest run src/lib/data/summary-image.test.ts src/lib/pdf/summary-booklet.test.ts`）。sharp の版を記録に書く
 - [ ] 外から：`curl -sI https://<名前>/api/health/db`（名前はここに書かない）
-- [ ] 余裕があれば、サーバーを 1 回再起動して、手を入れずに立ち上がるか（unit の変更が再起動のあとも効くか）
+- [ ] 余裕があれば、**OS を 1 回再起動して**（EC2 の停止・起動ではない）、手を入れずに立ち上がるか（unit の変更が再起動のあとも効くか）
 
 ### 7-4. 戻し方
 
-**判断の目印**：7-3 の確認のどれかが通らず、原因が数分で分からない。通常の使い方で、起動後にエラーが続く。
+**判断の目印**：7-3 の確認のどれかが通らず、原因が、7-1 で決めた期限までに分からない。通常の使い方で、起動後にエラーが続く。
 
 - **A．入れ替えの途中で止まった（ビルドが失敗・`ExecStart` を直す前）**：unit は旧パスのままなので、`sudo systemctl start yse-compass` で旧版のまま動く。ただし、`.next` はビルドの途中で壊れている可能性があるので、`rm -rf .next && cp -a ~/yse-prev-next .next` で退避したものに戻してから起動する
 - **B．26 で起動したが、動かない**：①`sudo systemctl stop yse-compass` →②unit の `ExecStart` を、7-1 で写した旧パス（24）に戻す →③`.next` を退避したものに戻す →④`sudo systemctl daemon-reload && sudo systemctl start yse-compass` →⑤7-3 の確認をやり直す
 - **C．B でも動かない**（`node_modules` が 26 で入れ直されたことが効く場合）：旧 Node.js（24）のシェルで、7-1 で控えたコミットに `git checkout` し、`pnpm install --frozen-lockfile` と `pnpm build` をやり直す（アプリは止めたまま）。**B と C のどこまで要るかは、実機で試していない。N-API の部品（sharp など）は Node.js の版をまたいで動く見込みだが、確かめていない**
 - **D．データが壊れた疑い**：入れ替えは DB の中身を変えないので、起きにくい。起きたら、7-1 の控えから §4 の戻しの手順で別の DB に戻して比べる。**そのまま本番の DB に上書きしない**
-- 戻したら、`/api/health/db` と、サインインを通した画面を、7-3 のとおり確かめる。戻した理由と、止まった場所（どの手順か）を、`../docs/findings.md` に記録する
+- 戻したら、`/api/health/db` と、サインインを通した画面を、7-3 のとおり確かめる。戻したことと、止まった手順の番号・症状を、7-5 のとおり `../docs/findings.md` に記録する（実機の弱点にあたる内容は、直すまで書かない）
 
 ### 7-5. 終わったら
 

@@ -23,7 +23,8 @@ export type SubmissionErrorCode =
   | "summary_slot"
   | "year_archived"
   | "empty_summary"
-  | "invalid_image";
+  | "invalid_image"
+  | "text_too_long";
 
 export class SubmissionError extends Error {
   constructor(readonly code: SubmissionErrorCode) {

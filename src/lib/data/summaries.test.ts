@@ -1,7 +1,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
-import { getOwnSummary, MAX_EXTRA_SECTIONS, saveSummary, type SummaryInput } from "@/lib/data/summaries";
+import { getOwnSummary, MAX_EXTRA_SECTIONS, MAX_SUMMARY_TEXT_LENGTH, saveSummary, type SummaryInput } from "@/lib/data/summaries";
 import { createTeam } from "@/lib/data/teams";
 import { setupFiscalYear, setYearArchived, type Actor } from "@/lib/data/years";
 import { describeDb } from "@/test/describe-db";
@@ -162,6 +162,20 @@ describeDb("saveSummary・getOwnSummary（SC-10 の保存・読み取り）", ()
       const saved = await saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, { closing: "  終わり  ", introduction: "   " }, T0);
       expect(saved).toMatchObject({ closing: "終わり", introduction: null, workOverview: null, techStack: null, extraSections: [] });
       expect(await db.summary.count({ where: { teamId: s.a.teamId } })).toBe(1);
+    });
+  });
+
+  it("1 欄の長さは上限ちょうどまで通り、超えると text_too_long（見出しにも効く）。断ったときは何も保存しない", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9811);
+      const save = (input: SummaryInput) => saveSummary(db, s.a.actor, s.a.teamId, s.occasionId, input, T0);
+      const over = "あ".repeat(MAX_SUMMARY_TEXT_LENGTH + 1);
+      await expectError(save({ introduction: over }), "text_too_long");
+      await expectError(save({ extraSections: [{ heading: "見出し", body: over }] }), "text_too_long");
+      await expectError(save({ extraSections: [{ heading: over, body: "本文" }] }), "text_too_long");
+      expect(await db.summary.count({ where: { teamId: s.a.teamId } })).toBe(0);
+      await save({ introduction: "あ".repeat(MAX_SUMMARY_TEXT_LENGTH) });
+      expect((await db.summary.findFirstOrThrow({ where: { teamId: s.a.teamId } })).introduction).toHaveLength(MAX_SUMMARY_TEXT_LENGTH);
     });
   });
 

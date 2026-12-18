@@ -55,9 +55,14 @@ type ParsedSummary = {
   extraSections: ExtraSection[];
 };
 
+// 本文の 1 欄（見出しを含む）の文字数の上限。**1 ページに収めるための値ではなく、サーバーを守るための値**（極端に長い本文は、プレビューと概要集の PDF の組み立てを重くする）。
+// 普通の使い方では届かない大きさにする（紙面 1 ページに入る本文は、1 欄あたり数百字）。H-37 の「字数の上限は実装しない」とは別の話。保存とプレビューは parseInput を通るので、ここ 1 か所で守る。
+export const MAX_SUMMARY_TEXT_LENGTH = 10_000;
+
 // NUL 文字（\0）は PostgreSQL が拒み、SubmissionError ではない例外（P2039）になるので、入力の誤りにする。
 function text(value: unknown): string {
   if (typeof value !== "string" || value.includes("\0")) throw new SubmissionError("invalid_input");
+  if (value.length > MAX_SUMMARY_TEXT_LENGTH) throw new SubmissionError("text_too_long");
   return value.trim();
 }
 

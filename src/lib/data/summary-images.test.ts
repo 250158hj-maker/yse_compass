@@ -3,7 +3,7 @@ import { getDocument, OPS, Util } from "pdfjs-dist/legacy/build/pdf.mjs";
 import sharp from "sharp";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
-import { getSummaryImages, previewSummary, saveSummary, type SummaryInput } from "@/lib/data/summaries";
+import { getSummaryImages, MAX_SUMMARY_TEXT_LENGTH, previewSummary, saveSummary, type SummaryInput } from "@/lib/data/summaries";
 import { readPdfText } from "@/test/pdf-text";
 import { setOccasionPublished } from "@/lib/data/slots";
 import { generateSummaryBooklet } from "@/lib/data/summary-booklet";
@@ -312,6 +312,15 @@ async function paintedImages(pdf: Uint8Array) {
 }
 
 describeDb("previewSummary（SC-10 のプレビュー：保存前の入力から 1 ページの PDF）", () => {
+  it("1 欄の長さの上限は保存と同じ。ちょうどは組め、超えると text_too_long", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9880);
+      const preview = (introduction: string) => previewSummary(db, s.a.actor, s.a.teamId, s.occasionId, { introduction });
+      await expectError(preview("あ".repeat(MAX_SUMMARY_TEXT_LENGTH + 1)), "text_too_long");
+      expect((await preview("あ".repeat(MAX_SUMMARY_TEXT_LENGTH))).byteLength).toBeGreaterThan(0);
+    });
+  });
+
   it("保存前の本文と、保存済みの画像の新しい位置で組む。1 ページで、DB は変えない", async () => {
     await inTransaction(async (db) => {
       const s = await setup(db, 9881);

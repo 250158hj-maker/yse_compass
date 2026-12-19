@@ -74,6 +74,8 @@ model TeamMember {
   id     Int    @id @default(autoincrement())
   teamId Int    @map("team_id")
   name   String @db.VarChar
+  // 結びつけのためだけに使う（表示にも認可にも使わない）。users.email との一致で userId を埋める（decisions.md 2026-12-15）。
+  email  String? @db.VarChar
   userId Int?   @unique @map("user_id")
 
   team     Team   @relation("TeamMembersOfTeam", fields: [teamId], references: [id])

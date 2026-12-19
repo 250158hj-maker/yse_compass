@@ -1,5 +1,6 @@
 import type { NextAuthConfig, Profile } from "next-auth";
 import type { PrismaClient } from "@/generated/prisma/client";
+import { linkUserByEmail } from "@/lib/data/member-email-link";
 
 // 対応: docs/requirements.md §3-6（ロールの解決は先生ホワイトリスト方式・decisions.md 2026-09-05／2026-09-06）、
 // docs/open-questions.md H-26（先生は role = 'teacher' の行で表す・users は現行の定義のまま）・H-30（JWT・Adapter なし）。
@@ -8,7 +9,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 
 export type UserRole = "teacher" | "student";
 
-type Db = Pick<PrismaClient, "user">;
+type Db = Pick<PrismaClient, "user" | "teamMember">;
 
 // users.name は NOT NULL で、名前は OAuth のプロフィールからしか得られない（H-26）。email は一意キー（decisions.md 2026-11-06 の H-32 の行）。
 // ロール照合の入力（email）を信頼する前提として、Google が確認済みのものだけを受け付ける（07-interface.md 7-2）。
@@ -47,6 +48,15 @@ export function createCallbacks(db: Db, schoolDomain: string): NonNullable<NextA
         const p = readProfile(profile);
         if (p) {
           const user = await findOrCreateUser(db, p);
+          // 名簿のメールと一致する未結びつきのメンバー行があれば結ぶ（decisions.md 2026-12-15）。先生は対象外。
+          // 結びつけは補助。失敗してもサインインは通す（例：移行の前にこのコードが動き、email の列が無い）。メールは記録に出さない。
+          if (user.role === "student") {
+            try {
+              await linkUserByEmail(db, { id: user.id, email: p.email });
+            } catch (e) {
+              console.error("メールでの結びつけに失敗（サインインは続ける）:", (e as { code?: string }).code ?? (e as Error).name);
+            }
+          }
           token.userId = user.id;
           token.role = user.role;
         }

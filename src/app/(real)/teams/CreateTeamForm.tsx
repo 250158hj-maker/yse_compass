@@ -10,7 +10,7 @@ import { createTeamAction } from "@/lib/actions/teams";
 import { useTeamAction } from "./use-team-action";
 
 type YearOption = { id: number; year: number; classes: { id: number; name: string }[] };
-type MemberRow = { key: number; name: string; autoFocus?: boolean };
+type MemberRow = { key: number; name: string; email: string; autoFocus?: boolean };
 
 // 先生がチームを作る（#6）。名簿は 1 人ずつ入力（H-40 の先行方針）。リーダーはこのフォームでは指定を必須にする（`decisions.md` 2026-10-20。データ層は省略できる）。
 // どの年度のクラスに作るかが見えるように、年度を先頭に置く（H-54 の先行方針に対する水戸さんの条件）。
@@ -22,7 +22,7 @@ export function CreateTeamForm({ years, initialYearId }: { years: YearOption[]; 
   const [classId, setClassId] = useState<number | null>(year.classes[0]?.id ?? null);
   const [name, setName] = useState("");
   const [workTitle, setWorkTitle] = useState("");
-  const [members, setMembers] = useState<MemberRow[]>([{ key: 1, name: "" }]);
+  const [members, setMembers] = useState<MemberRow[]>([{ key: 1, name: "", email: "" }]);
   const [nextKey, setNextKey] = useState(2);
   const [leaderKey, setLeaderKey] = useState<number | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -41,7 +41,7 @@ export function CreateTeamForm({ years, initialYearId }: { years: YearOption[]; 
       return;
     }
     if (members[index].name.trim() === "") return;
-    setMembers([...members, { key: nextKey, name: "", autoFocus: true }]);
+    setMembers([...members, { key: nextKey, name: "", email: "", autoFocus: true }]);
     setNextKey(nextKey + 1);
   }
 
@@ -55,7 +55,7 @@ export function CreateTeamForm({ years, initialYearId }: { years: YearOption[]; 
     if (leaderIndex < 0) return setFormError("リーダーを選んでください。");
     setFormError(null);
     run(
-      () => createTeamAction({ classId, name, workTitle, members: filled.map((m) => m.name), leaderIndex }),
+      () => createTeamAction({ classId, name, workTitle, members: filled.map((m) => m.name), memberEmails: filled.map((m) => m.email.trim() || null), leaderIndex }),
       (team) => router.push(`/teams/${team.id}`),
     );
   }
@@ -103,8 +103,9 @@ export function CreateTeamForm({ years, initialYearId }: { years: YearOption[]; 
 
         <fieldset className="mb-4">
           <legend className="mb-1 text-sm font-medium text-slate-700">
-            メンバー（氏名）<span className="ml-1 text-rose-600">*</span>
+            メンバー（氏名・学校のメールアドレス）<span className="ml-1 text-rose-600">*</span>
           </legend>
+          <p className="mb-2 text-xs text-slate-500">メールアドレスは任意です。入れると、その人がサインインしたときに自動でアカウントが結ばれます。</p>
           <div className="space-y-2">
             {members.map((m, i) => (
               <div key={m.key} className="flex items-center gap-2">
@@ -116,6 +117,13 @@ export function CreateTeamForm({ years, initialYearId }: { years: YearOption[]; 
                   autoFocus={m.autoFocus}
                   onKeyDown={(e) => nextRowOnEnter(e, i)}
                   onChange={(e) => setMembers(members.map((x) => (x.key === m.key ? { ...x, name: e.target.value } : x)))}
+                />
+                <input
+                  type="email"
+                  aria-label={`メンバー ${i + 1} のメールアドレス`}
+                  className={fieldClassName}
+                  value={m.email}
+                  onChange={(e) => setMembers(members.map((x) => (x.key === m.key ? { ...x, email: e.target.value } : x)))}
                 />
                 <label className="flex shrink-0 items-center gap-1 text-sm text-slate-600">
                   <input type="radio" name="leader" checked={leaderKey === m.key} onChange={() => setLeaderKey(m.key)} />
@@ -137,7 +145,7 @@ export function CreateTeamForm({ years, initialYearId }: { years: YearOption[]; 
             type="button"
             className="mt-2"
             onClick={() => {
-              setMembers([...members, { key: nextKey, name: "" }]);
+              setMembers([...members, { key: nextKey, name: "", email: "" }]);
               setNextKey(nextKey + 1);
             }}
           >

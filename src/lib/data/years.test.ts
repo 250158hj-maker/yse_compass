@@ -1,7 +1,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
-import { EVENT_KINDS, listClassNameDefaults, listFiscalYears, setupFiscalYear, setYearArchived, updateFiscalYear, YearError, type Actor } from "@/lib/data/years";
+import { EVENT_KINDS, deleteClass, listClassNameDefaults, listFiscalYears, setupFiscalYear, setYearArchived, updateFiscalYear, YearError, type Actor } from "@/lib/data/years";
 import { describeDb } from "@/test/describe-db";
 
 // DB を使うテスト。流儀は auth/callbacks.test.ts と同じ（各テストはトランザクションの中で動かし、最後に取り消す）。
@@ -191,6 +191,20 @@ describeDb("listFiscalYears（SC-19：年度の一覧と状態）", () => {
     });
   });
 
+  it("クラスごとに、属するチームの数を返す（削除できるかを画面で示すため）", async () => {
+    await inTransaction(async (db) => {
+      const { id } = await setupFiscalYear(db, teacher, { year: 9403, classNames: ["IG21", "IG22"] });
+      const [ig21, ig22] = await db.schoolClass.findMany({ where: { fiscalYearId: id }, orderBy: { name: "asc" }, select: { id: true } });
+      await db.team.create({ data: { classId: ig21.id, name: "数のテスト 1" } });
+      await db.team.create({ data: { classId: ig21.id, name: "数のテスト 2" } });
+      const mine = (await listFiscalYears(db, teacher)).find((y) => y.id === id);
+      expect(mine?.classes.map((c) => ({ id: c.id, teams: c._count.teams }))).toEqual([
+        { id: ig21.id, teams: 2 },
+        { id: ig22.id, teams: 0 },
+      ]);
+    });
+  });
+
   it("生徒には返さない（先生専用・SC-19）", async () => {
     await inTransaction(async (db) => {
       await expectError(listFiscalYears(db, student), "forbidden");
@@ -246,7 +260,7 @@ describeDb("setYearArchived（§3-7：アーカイブと解除。可逆）", () 
   });
 });
 
-describeDb("updateFiscalYear（誤って登録した年度の訂正：年度の数字・クラス名の直しと追加。削除は持たない）", () => {
+describeDb("updateFiscalYear（誤って登録した年度の訂正：年度の数字・クラス名の直しと追加。クラスの削除は deleteClass）", () => {
   async function classesOf(db: Parameters<Parameters<typeof inTransaction>[0]>[0], fiscalYearId: number) {
     return db.schoolClass.findMany({ where: { fiscalYearId }, orderBy: { name: "asc" }, select: { id: true, name: true } });
   }
@@ -274,7 +288,7 @@ describeDb("updateFiscalYear（誤って登録した年度の訂正：年度の�
     });
   });
 
-  it("入力に含まれない既存のクラスは消さない（クラスの削除は持たない）。チームが結びついていても名前を直せる", async () => {
+  it("入力に含まれない既存のクラスは消さない（クラスの削除は deleteClass の受け持ち）。チームが結びついていても名前を直せる", async () => {
     await inTransaction(async (db) => {
       const { id } = await setupFiscalYear(db, teacher, { year: 9704, classNames: ["IG21", "BD21"] });
       const [bd, ig] = await classesOf(db, id);
@@ -400,6 +414,85 @@ describeDb("updateFiscalYear（途中まで反映されない）", () => {
     } finally {
       await deleteOutsideTxYears();
     }
+  });
+});
+
+describeDb("deleteClass（decisions.md 2026-12-18 の【変更】：チームが 1 つも無いクラスだけ削除できる）", () => {
+  async function setup(db: Parameters<Parameters<typeof inTransaction>[0]>[0], year: number, names: string[]) {
+    const { id } = await setupFiscalYear(db, teacher, { year, classNames: names });
+    const classes = await db.schoolClass.findMany({ where: { fiscalYearId: id }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+    return { fiscalYearId: id, classes };
+  }
+
+  it("チームが 0 件のクラスを削除できる。ほかのクラスと年度の中身は残る", async () => {
+    await inTransaction(async (db) => {
+      const { fiscalYearId, classes } = await setup(db, 9801, ["IG21", "IG22"]);
+      expect(await deleteClass(db, teacher, fiscalYearId, classes[0].id)).toEqual({ id: classes[0].id });
+      const rest = await db.schoolClass.findMany({ where: { fiscalYearId }, select: { id: true } });
+      expect(rest).toEqual([{ id: classes[1].id }]);
+      expect(await db.eventOccasion.count({ where: { fiscalYearId } })).toBe(EVENT_KINDS.length);
+    });
+  });
+
+  it("削除したクラスと同じ名前を、足し直せる", async () => {
+    await inTransaction(async (db) => {
+      const { fiscalYearId, classes } = await setup(db, 9802, ["IG21", "IG22"]);
+      await deleteClass(db, teacher, fiscalYearId, classes[0].id);
+      await updateFiscalYear(db, teacher, fiscalYearId, { year: 9802, classes: [{ id: classes[1].id, name: "IG22" }, { name: "IG21" }] });
+      expect((await db.schoolClass.findMany({ where: { fiscalYearId }, select: { name: true }, orderBy: { name: "asc" } })).map((c) => c.name)).toEqual(["IG21", "IG22"]);
+    });
+  });
+
+  it("アーカイブ済みの年度のクラスも削除できる（状態で塞がない・H-79 (b) が決まるまでの仮の形）", async () => {
+    await inTransaction(async (db) => {
+      const { fiscalYearId, classes } = await setup(db, 9803, ["IG21", "IG22"]);
+      await setYearArchived(db, teacher, fiscalYearId, true);
+      await deleteClass(db, teacher, fiscalYearId, classes[0].id);
+      expect(await db.schoolClass.count({ where: { fiscalYearId } })).toBe(1);
+    });
+  });
+
+  it("生徒は forbidden。何も消えない", async () => {
+    await inTransaction(async (db) => {
+      const { fiscalYearId, classes } = await setup(db, 9804, ["IG21", "IG22"]);
+      await expectError(deleteClass(db, student, fiscalYearId, classes[0].id), "forbidden");
+      expect(await db.schoolClass.count({ where: { fiscalYearId } })).toBe(2);
+    });
+  });
+
+  it("ID の形が不正なら invalid_input", async () => {
+    await inTransaction(async (db) => {
+      await expectError(deleteClass(db, teacher, 0, 1), "invalid_input");
+      await expectError(deleteClass(db, teacher, 1, -1), "invalid_input");
+      await expectError(deleteClass(db, teacher, 1.5, 1), "invalid_input");
+    });
+  });
+
+  it("チームが 1 つでもあれば class_has_teams。クラスは残る", async () => {
+    await inTransaction(async (db) => {
+      const { fiscalYearId, classes } = await setup(db, 9805, ["IG21", "IG22"]);
+      await db.team.create({ data: { classId: classes[0].id, name: "削除のテスト" } });
+      await expectError(deleteClass(db, teacher, fiscalYearId, classes[0].id), "class_has_teams");
+      expect(await db.schoolClass.count({ where: { fiscalYearId } })).toBe(2);
+    });
+  });
+
+  it("最後の 1 クラスは last_class。クラスは残る", async () => {
+    await inTransaction(async (db) => {
+      const { fiscalYearId, classes } = await setup(db, 9806, ["IG21"]);
+      await expectError(deleteClass(db, teacher, fiscalYearId, classes[0].id), "last_class");
+      expect(await db.schoolClass.count({ where: { fiscalYearId } })).toBe(1);
+    });
+  });
+
+  it("無いクラス・別の年度のクラスの id は class_not_found。別の年度のクラスは消えない", async () => {
+    await inTransaction(async (db) => {
+      const a = await setup(db, 9807, ["IG21", "IG22"]);
+      const b = await setup(db, 9808, ["BD21", "BD22"]);
+      await expectError(deleteClass(db, teacher, a.fiscalYearId, b.classes[0].id), "class_not_found");
+      expect(await db.schoolClass.count({ where: { fiscalYearId: b.fiscalYearId } })).toBe(2);
+      await expectError(deleteClass(db, teacher, a.fiscalYearId, 2_000_000_000), "class_not_found");
+    });
   });
 });
 

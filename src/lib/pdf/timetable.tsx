@@ -90,7 +90,7 @@ function DayPages({ day, front }: { day: TimetablePdfDay; front: TimetablePdfFro
 
 export type RenderedTimetable = { pdf: Buffer; pageCount: number };
 
-// 日ごとにページを改める（日の中が長ければ、複数ページになる）。日が 0 のときは作らない（呼ぶ側が、発表の無い発表会を先に断る）。
+// 日ごとにページを改める（日の中が長ければ、複数ページになる）。日は必ず 1 つ以上ある（発表会は日を 1 つ以上持つ）ので、0 のときは考えない。発表が 0 件でも、見出しだけの PDF になる。
 export async function renderTimetable(days: TimetablePdfDay[], front: TimetablePdfFront): Promise<RenderedTimetable> {
   registerPdfFont();
   const rendered = await renderToBuffer(

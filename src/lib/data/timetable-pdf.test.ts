@@ -138,6 +138,16 @@ describeDb("generateTimetablePdf（#402：タイムテーブルの PDF）", () =
     });
   });
 
+  it("「順」の番号は、発表順の数字そのまま（抜けがあっても数え直さない。SC-07 と同じ）", async () => {
+    await inTransaction(async (db) => {
+      const { occasionId, ids } = await setup(db, 9956, ["チームA", "チームB"]);
+      await setDisplayOrders(db, teacher, occasionId, [{ presentationId: ids["チームA"], displayOrder: 1 }, { presentationId: ids["チームB"], displayOrder: 3 }]);
+      const strings = (await readPdfText((await generateTimetablePdf(db, teacher, occasionId)).pdf))[0].items.map((i) => i.str);
+      expect(strings).toContain("3");
+      expect(strings).not.toContain("2");
+    });
+  });
+
   it("「発表中」「発表済み」・自チームの強調・資料のリンクは載せない", async () => {
     await inTransaction(async (db) => {
       const { occasionId, ids } = await setup(db, 9954, ["チームA", "チームB"]);

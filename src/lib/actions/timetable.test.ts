@@ -53,11 +53,12 @@ async function setup(db: Tx, year: number) {
   const { id } = await setupFiscalYear(db, teacher, { year, classNames: ["IG21"] });
   const klass = await db.schoolClass.findFirstOrThrow({ where: { fiscalYearId: id } });
   const occasion = await db.eventOccasion.findFirstOrThrow({ where: { fiscalYearId: id, kind: "企画" } });
+  const day = await db.eventDay.findFirstOrThrow({ where: { eventOccasionId: occasion.id } });
   const ids: number[] = [];
   for (const [i, displayOrder] of [1, 2, 3].entries()) {
     const team = await createTeam(db, teacher, { classId: klass.id, name: `チーム${i}`, members: ["山田"] });
     // createTeam が発表を作る版でも、作らない版でも通るよう、あれば発表順を更新し、無ければ作る（#175 との組み合わせ）。
-    ids.push((await db.presentation.upsert({ where: { teamId_eventOccasionId: { teamId: team.id, eventOccasionId: occasion.id } }, create: { teamId: team.id, eventOccasionId: occasion.id, displayOrder }, update: { displayOrder }, select: { id: true } })).id);
+    ids.push((await db.presentation.upsert({ where: { teamId_eventOccasionId: { teamId: team.id, eventOccasionId: occasion.id } }, create: { teamId: team.id, eventOccasionId: occasion.id, displayOrder, dayId: day.id }, update: { displayOrder, dayId: day.id }, select: { id: true } })).id);
   }
   return { occasionId: occasion.id, ids };
 }

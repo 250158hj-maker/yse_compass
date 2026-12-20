@@ -48,7 +48,7 @@ export function formatDateTime(iso: string): string {
   return dateTimeFormatter.format(new Date(iso));
 }
 
-// 開催日（event_date）は date 型で、タイムゾーンを持たない。Date の UTC の日付をそのまま読んで、実行環境や日本時間への変換で日付がずれないようにする。
+// 開催日（event_days.event_date）は date 型で、タイムゾーンを持たない。Date の UTC の日付をそのまま読んで、実行環境や日本時間への変換で日付がずれないようにする。
 // 絶対時刻（締切など）は、上の日本時間の整形を使う。
 const occasionDateFormatter = new Intl.DateTimeFormat("ja-JP", {
   timeZone: "UTC",
@@ -59,4 +59,10 @@ const occasionDateFormatter = new Intl.DateTimeFormat("ja-JP", {
 
 export function formatOccasionDate(date: Date): string {
   return occasionDateFormatter.format(date);
+}
+
+// 発表会が開催する日の日付を、早い順に「、」でつなぐ。日付が空の日は出さず、1 つも無ければ「未定」。
+export function formatOccasionDates(days: { eventDate: Date | null }[]): string {
+  const dates = days.flatMap((d) => (d.eventDate ? [formatOccasionDate(d.eventDate)] : []));
+  return dates.length > 0 ? dates.join("、") : "未定";
 }

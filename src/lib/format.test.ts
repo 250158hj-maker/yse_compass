@@ -34,3 +34,14 @@ describe.each(["UTC", "America/Los_Angeles", "Asia/Tokyo"])("開催日の整形�
     expect(formatOccasionDate(new Date("2026-12-18T00:00:00Z"))).toBe("2026年12月18日");
   });
 });
+
+describe("発表会が開催する日の整形（decisions.md 2026-12-20：2 日以上あるときは全部の日付を出す）", () => {
+  it("日付を早い順の並びのまま「、」でつなぎ、日付が空の日は出さない。1 つも無ければ「未定」", async () => {
+    const { formatOccasionDates } = await import("@/lib/format");
+    const d = (s: string) => new Date(`${s}T00:00:00Z`);
+    expect(formatOccasionDates([{ eventDate: d("2026-12-18") }])).toBe("2026年12月18日");
+    expect(formatOccasionDates([{ eventDate: d("2026-12-18") }, { eventDate: d("2026-12-19") }])).toBe("2026年12月18日、2026年12月19日");
+    expect(formatOccasionDates([{ eventDate: null }])).toBe("未定");
+    expect(formatOccasionDates([])).toBe("未定");
+  });
+});

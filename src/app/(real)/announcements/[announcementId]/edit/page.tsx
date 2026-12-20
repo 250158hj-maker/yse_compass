@@ -70,7 +70,7 @@ export default async function OccasionEditPage({ params }: { params: Promise<{ a
 
       <div className="mt-6 flex flex-col gap-8">
         <section>
-          <OccasionDateForm occasionId={occasion.id} initial={occasion.eventDate ? occasion.eventDate.toISOString().slice(0, 10) : ""} />
+          <OccasionDateForm occasionId={occasion.id} initial={occasion.eventDays[0]?.eventDate?.toISOString().slice(0, 10) ?? ""} />
         </section>
         <section>
           <SectionHeading>資料枠</SectionHeading>

@@ -14,7 +14,7 @@ import type { Actor } from "@/lib/data/years";
 // 認可の一次防衛線はここに置く（画面や Server Action が先に弾いても、ここでも必ず確かめる）。
 // 発表順と「発表中」は一つの発表会の中で完結する。別の発表会の発表は指せない（current_presentation_id は複合外部キーでも守られる：decisions.md 2026-09-21）。
 
-type Db = Pick<PrismaClient, "eventOccasion" | "presentation" | "teamMember" | "$queryRaw"> & Partial<Pick<PrismaClient, "$transaction">>;
+type Db = Pick<PrismaClient, "eventOccasion" | "eventDay" | "presentation" | "teamMember" | "$queryRaw"> & Partial<Pick<PrismaClient, "$transaction">>;
 
 export type TimetableErrorCode =
   | "forbidden"
@@ -126,6 +126,9 @@ export async function setDisplayOrders(db: Db, actor: Actor, occasionId: number,
     const byId = new Map(rows.map((r) => [r.id, r]));
     if (updates.some((u) => !byId.has(u.presentationId))) throw new TimetableError("presentation_not_found");
 
+    // 発表順を設定した発表は、どれか 1 つの日に入る（presentations の CHECK）。日が 1 つの発表会は、発表順を付けるときに、その日を入れる（decisions.md 2026-12-20 ②：日が 1 つなら、選ばない）。
+    const days = await tx.eventDay.findMany({ where: { eventOccasionId: occasionId }, select: { id: true }, take: 2 });
+    const onlyDayId = days.length === 1 ? days[0].id : null;
     const locked = lockedIds(rows, occasion.currentPresentationId);
     const changed = updates.filter((u) => byId.get(u.presentationId)!.displayOrder !== u.displayOrder);
     if (changed.some((u) => locked.has(u.presentationId))) throw new TimetableError("presentation_locked");
@@ -141,7 +144,10 @@ export async function setDisplayOrders(db: Db, actor: Actor, occasionId: number,
     const orders = [...after.values()].filter((o): o is number => o !== null);
     if (new Set(orders).size !== orders.length) throw new TimetableError("duplicate_order");
 
-    for (const u of changed) await tx.presentation.update({ where: { id: u.presentationId }, data: { displayOrder: u.displayOrder } });
+    for (const u of changed) {
+      const dayId = u.displayOrder !== null && onlyDayId !== null ? { dayId: onlyDayId } : {};
+      await tx.presentation.update({ where: { id: u.presentationId }, data: { displayOrder: u.displayOrder, ...dayId } });
+    }
     return { changed: changed.length };
   });
 }

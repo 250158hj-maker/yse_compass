@@ -152,7 +152,7 @@ describeDb("概要集の生成（SC-11・decisions.md 2026-10-22・2026-10-26）
     await inTransaction(async (db) => {
       const s = await setup(db, 9866, ["A"]);
       await submit(db, s.occasionId, s.teams["A"]);
-      await (db as unknown as PrismaClient).eventOccasion.update({ where: { id: s.occasionId }, data: { eventDate: new Date("2026-12-17") } });
+      await (db as unknown as PrismaClient).eventDay.updateMany({ where: { eventOccasionId: s.occasionId }, data: { eventDate: new Date("2026-12-17") } });
       const booklet = await generateSummaryBooklet(db, teacher, s.occasionId, {
         skipConfirmed: false,
         departments: "情報科\r\n\n  ゲーム科  \n",

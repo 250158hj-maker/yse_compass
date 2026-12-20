@@ -21,9 +21,10 @@
 >   - `submissions`：`url`（Drive 統合の範囲・未決 No.10。リンクの形が変わる）
 >   - `summaries`：`tech_stack` の型（T-3 は決着〔`../decisions.md` 2026-10-22〕したが、型は決まっていない）。**L2 の概要の本文を保存する列（`introduction`・`work_overview`・`closing`・`extra_sections`）**（H-37 の先行方針〔2026-10-26〕で足した。H-37 が決着して項目が変われば、これらの列を直す）
 >   - `presentations`：時刻枠（開始時刻・所要・休憩）を列として持たないこと（H-20 は決着：`../decisions.md` 2026-12-20 の発表会の日とタイムテーブルの時刻の行。確定の範囲に入れるかは、06 の主担当が別に決める）、表の下の「行の生成タイミング」の注（H-46 は ② で決着し、「クラスに属さないチームを許す」案は採らなかった〔`../decisions.md` 2026-11-02〕。「そのチームの年度に」は `team → class → fiscal_year` で引ける。注は、H-9 の「順序を強制しない」の引用を改めた）
+>   - `event_days`・`event_day_breaks`：**テーブル全体**と、`presentations.day_id`（複合 FK・CHECK を含む）。6-1・6-2 の ER 図に足した `EVENT_DAY`・`EVENT_DAY_BREAK`、`PRESENTATION` の `day_id` と、それらの関連も含む。`../decisions.md` 2026-12-20 の発表会の日とタイムテーブルの時刻の行 の ⑦ に従って、実装の PR（#493）で足した。設定できる値の範囲（持ち時間・休憩の分）は、同行が実装の PR で決めるとしており、まだ決めていない。**確定していた `event_occasions.event_date` は、日へ移して消した**（6-3 の列定義と、6-1・6-2 の ER 図から外した）。確定の範囲に入れるかは、06 の主担当が別に決める
 >   - `comments`：**`edited_at`・`is_deleted`**（T-2 の決定〔`../decisions.md` 2026-10-26〕に従って足した列。決定が決めない点〔編集の履歴・編集と削除の期間・先生が削除したときの記録・アーカイブ済み作品への新規コメント・削除後の本文といいねの扱い〕が残るため、確定に含めない）
 >   - `summary_images`：**テーブル全体**（概要の画像。H-52 の先行方針〔`../open-questions.md`〕で足した暫定のテーブル。6-3 の列定義、6-1・6-2 の ER 図の `SUMMARY_IMAGE` と `SUMMARY`–`SUMMARY_IMAGE` の関連、6-5・6-6 の該当の行。H-53 ①④〔枚数・形式・容量・縮小〕が決着したら直す）。上の「全 14 テーブル」には含めない
-> - **確定に含めないもの（共通）**：①列・テーブル・関連の集合の完全さ（確定するのは挙げた列の定義で、挙げていない列・テーブル・関連が無いことまでは保証しない。たとえば、タイムテーブルの時刻の設定〔`../decisions.md` 2026-12-20 の発表会の日とタイムテーブルの時刻の行〕を持つ列や表が ER 図に無いことは保証しない）。**ER 図は 6-3 から描いたもので、図に無い制約は 6-3 が正**（複合の UNIQUE、複合外部キーが複合であること〔`teams.leader_member_id`・`event_occasions.current_presentation_id`〕は図に描いていない）　②各テーブルの表の下の注のうち、範囲外の節や未決を指す文　③上流が TODO の根拠：`teams`・`team_members`・`users` の上流（`../requirements.md` §3-8・§3-6）は、できること・受け入れ基準が TODO のまま。この 3 テーブルの根拠は `../glossary.md` と `../decisions.md` に限られ、上流が埋まったとき、確定した列が変わりうる。特に `users.role` の 2 値は、#8（先生ロールの親子二層構造）を採らないことが 2026-11-06 に決着した（`../decisions.md`）が、この決着を 06 の確定の範囲に含めるかは、06 の主担当が別に決める
+> - **確定に含めないもの（共通）**：①列・テーブル・関連の集合の完全さ（確定するのは挙げた列の定義で、挙げていない列・テーブル・関連が無いことまでは保証しない。たとえば、タイムテーブルの時刻の設定〔`../decisions.md` 2026-12-20 の発表会の日とタイムテーブルの時刻の行〕を持つ列や表が ER 図に無いことは保証しない）。**ER 図は 6-3 から描いたもので、図に無い制約は 6-3 が正**（複合の UNIQUE、複合外部キーが複合であること〔`teams.leader_member_id`・`event_occasions.current_presentation_id`・`presentations.day_id`〕は図に描いていない）　②各テーブルの表の下の注のうち、範囲外の節や未決を指す文　③上流が TODO の根拠：`teams`・`team_members`・`users` の上流（`../requirements.md` §3-8・§3-6）は、できること・受け入れ基準が TODO のまま。この 3 テーブルの根拠は `../glossary.md` と `../decisions.md` に限られ、上流が埋まったとき、確定した列が変わりうる。特に `users.role` の 2 値は、#8（先生ロールの親子二層構造）を採らないことが 2026-11-06 に決着した（`../decisions.md`）が、この決着を 06 の確定の範囲に含めるかは、06 の主担当が別に決める
 > - **範囲外の節**：6-4〜6-7（索引方針の 6-5 を含む）、参照動作（コメントを参照する外部キーの動作。T-2 の決定で形は決まったが、決めない点が残る）
 > - **レビューする論点**：①各列が `../glossary.md`・`../requirements.md` のどの記述に対応するか（根拠の欄）が足りているか　②外部キーの向きと UNIQUE が、語彙の関係（チーム・メンバー・リーダー、資料枠・提出、発表・コメント・いいね）と合っているか　③NULL 可否が運用（先生がチームを作る・年度セットアップが資料枠を生成する）と合っているか　④型・既定値・CHECK が、正典の記述（`../glossary.md`・`../requirements.md`・`../decisions.md`）と合っているか。⑤6-1・6-2 の ER 図が 6-3 と一致し、関連の名前が正典と合っているか（#124。6-1 は属性を持たず、関連の名前とカーディナリティを持つ図なので、6-2 と照らすだけでなく、関連の名前の出典も見る）　⑥未決の先行方針の見直し（#124。H-20・H-26・H-27・H-32・T-2。結論は下の欄に書く）
 > - **結論**
@@ -126,6 +127,8 @@ erDiagram
     USER |o--o| TEAM_MEMBER : "引き換える（生徒）"
     TEAM |o--o| TEAM_MEMBER : "代表する（リーダー）"
     EVENT_OCCASION ||--o{ MATERIAL_SLOT : "定義する"
+    EVENT_OCCASION ||--|{ EVENT_DAY : "開催する"
+    EVENT_DAY |o--o{ PRESENTATION : "発表が入る"
     TEAM ||--o{ PRESENTATION : "参加する"
     EVENT_OCCASION ||--o{ PRESENTATION : "束ねる"
     TEAM ||--o{ SUBMISSION : "提出する"
@@ -152,7 +155,7 @@ erDiagram
 
 ## 6-2. 論理 ER 図
 
-属性・主キー・外部キー・カーディナリティ。**発表（PRESENTATION）に、時刻枠の列は含めない**（時刻は、日ごとの設定と発表順から計算する：`../decisions.md` 2026-12-20 の発表会の日とタイムテーブルの時刻の行。発表会の日・日ごとの設定・発表がどの日に入るかの持ち方は、**まだこの章に無い**。実装の PR で足し、`event_occasions.event_date` も、そのとき日へ移す）。
+属性・主キー・外部キー・カーディナリティ。**発表（PRESENTATION）に、時刻枠の列は含めない**（時刻は、日ごとの設定と発表順から計算する：`../decisions.md` 2026-12-20 の発表会の日とタイムテーブルの時刻の行。発表会の日・日ごとの設定・発表がどの日に入るかの持ち方は、6-3 の `event_days`・`event_day_breaks`・`presentations.day_id` が持つ。開催日は `event_days.event_date` へ移した）。
 
 ```mermaid
 erDiagram
@@ -195,9 +198,21 @@ erDiagram
         int id PK
         int fiscal_year_id FK
         string kind
-        date event_date "nullable"
         boolean is_published
         int current_presentation_id FK "nullable"
+    }
+    EVENT_DAY {
+        int id PK
+        int event_occasion_id FK
+        date event_date "nullable"
+        time start_time "nullable"
+        int team_duration_min "nullable"
+    }
+    EVENT_DAY_BREAK {
+        int id PK
+        int event_day_id FK
+        int after_position
+        int duration_min
     }
     MATERIAL_SLOT {
         int id PK
@@ -242,6 +257,7 @@ erDiagram
         int team_id FK
         int event_occasion_id FK
         int display_order "nullable・H-5確定分のみ"
+        int day_id FK "nullable"
     }
     COMMENT {
         int id PK
@@ -274,6 +290,9 @@ erDiagram
     USER |o--o| TEAM_MEMBER : "user_id（引き換え）"
     TEAM |o--o| TEAM_MEMBER : "leader_member_id"
     EVENT_OCCASION ||--o{ MATERIAL_SLOT : has
+    EVENT_OCCASION ||--|{ EVENT_DAY : has
+    EVENT_DAY ||--o{ EVENT_DAY_BREAK : has
+    EVENT_DAY |o--o{ PRESENTATION : "day_id"
     EVENT_OCCASION |o--o| PRESENTATION : "current_presentation_id"
     TEAM ||--o{ PRESENTATION : has
     EVENT_OCCASION ||--o{ PRESENTATION : has
@@ -388,13 +407,43 @@ erDiagram
 | id | serial | NOT NULL | — | PK | — |
 | fiscal_year_id | int | NOT NULL | — | FK → fiscal_years.id | 年度に4回（2026-07-24） |
 | kind | varchar | NOT NULL | — | CHECK（企画／設計／試作／最終の4値。6-4） | 固定4種・順序つきの列挙（2026-07-24） |
-| event_date | date | NULL | — | — | 「日程は個別編集できる」（`../requirements.md` §3-1） |
 | is_published | boolean | NOT NULL | false | — | 公開は発表会単位の先生の明示操作（2026-07-26） |
 | current_presentation_id | int | NULL | — | 複合 FK（後述） | 「いま発表中のチーム」の手動切替（`../requirements.md` §3-10）。**時刻の設定（`../decisions.md` 2026-12-20 の発表会の日とタイムテーブルの時刻の行）とは別の確定済み機能** |
 
 > **回種別の並び順は列を持たず、コード定義の順序（6-4）から導出する**（6-6）。
 > **`UNIQUE(fiscal_year_id, kind)` は張らない**：発表会は年度セットアップだけが作る（`../glossary.md` §2 年度。任意個数・任意種別の作成は持たない）ので、年 4 回・固定 4 種はアプリ層で守る。DB は守らないため、同じ年度に同じ種別の発表会が 2 件あっても拒否しない。必要になれば制約を足す（`schema.prisma` と移行も動く）。
 > **`current_presentation_id` の複合 FK**：`presentations` に `UNIQUE(id, event_occasion_id)` を張り、`event_occasions(current_presentation_id, id)` → `presentations(id, event_occasion_id)` とする。**「いま発表中」は自分自身の発表会に属する発表しか指せない**（単純な単一列 FK では他発表会の発表を指せてしまう。`../decisions.md` 2026-09-21）。
+
+### `event_days`（日）
+
+対応する語彙：`../glossary.md` §2 日
+
+> **暫定（確定の範囲の外）。** `../decisions.md` 2026-12-20 の発表会の日とタイムテーブルの時刻の行 の ⑦ に従って、実装の PR（#493）で足した。開催日は日だけが持つ（同行 ①）。
+
+| 列名 | 型 | NULL | 既定値 | 制約 | 根拠 |
+| --- | --- | --- | --- | --- | --- |
+| id | serial | NOT NULL | — | PK・UNIQUE(id, event_occasion_id) | `UNIQUE(id, event_occasion_id)` は `presentations.day_id` の複合 FK を成立させるための制約 |
+| event_occasion_id | int | NOT NULL | — | FK → event_occasions.id・UNIQUE(event_occasion_id, event_date) | 発表会は日を 1 つ以上持つ（同行 ①）。同じ発表会に同じ日付は置かない |
+| event_date | date | NULL | — | — | 開催日（旧 `event_occasions.event_date` の移し先。「日程は個別編集できる」：`../requirements.md` §3-1）。日が 1 つなら未設定でもよい（同行 ①） |
+| start_time | time(0) | NULL | — | — | 最初の発表の開始時刻（日本時間の時刻だけ。同行 ③）。未設定なら、その日の時刻は出さない（同行 ④） |
+| team_duration_min | int | NULL | — | — | 1 チームの持ち時間（分。その日の全チームで同じ。同行 ③）。未設定なら、その日の時刻は出さない（同行 ④） |
+
+> **アプリ層で守るもの**（DB の制約にしない）：日が 1 つ以上あること・最後の 1 つの日と発表が入っている日は消せないこと・日が 2 つ以上のとき、どの日にも日付を入れて同じ日付を置かないこと（`UNIQUE(event_occasion_id, event_date)` は、日付が空の日どうしを重ならないものとして扱う〔PostgreSQL の既定〕ので、日付が空の日が 2 つ以上ある形は、DB では止まらない）・早い日の発表は遅い日の発表より前の順にすること（同行 ① ②）。発表が入っている日は、`presentations` の複合 FK で消せない。
+> **計算した時刻は保存しない**（同行 ④）。**設定できる値の範囲**（持ち時間・休憩の分）は、同行が実装の PR で決めるとしており、DB には範囲の制約を置かない。
+> **既存のデータの移し方**：移行の中で、すべての発表会に日を 1 つずつ作り、`event_occasions.event_date` を写した（開催日が空の発表会にも、日付が空の日を作る）。発表順が設定されている発表は、その日に入れた。
+
+### `event_day_breaks`（日の休憩）
+
+対応する語彙：`../glossary.md` §2 日（休憩は日の設定）
+
+> **暫定（確定の範囲の外）。** 同上。
+
+| 列名 | 型 | NULL | 既定値 | 制約 | 根拠 |
+| --- | --- | --- | --- | --- | --- |
+| id | serial | NOT NULL | — | PK | — |
+| event_day_id | int | NOT NULL | — | FK → event_days.id（`ON DELETE CASCADE`）・UNIQUE(event_day_id, after_position) | 休憩は日が持つ（同行 ③：その日の何番目の発表のあとに、何分。0 個以上）。日を消すときは、休憩も一緒に消す |
+| after_position | int | NOT NULL | — | UNIQUE(event_day_id, after_position) の一部 | 「その日の何番目の発表のあと」。**並べたときの位置であって、発表順の数字ではない**（同行 ③：発表順の数字には、抜けがありうる） |
+| duration_min | int | NOT NULL | — | — | 休憩の長さ（分） |
 
 ### `material_slots`（資料枠）
 
@@ -491,6 +540,7 @@ erDiagram
 | team_id | int | NOT NULL | — | FK → teams.id・UNIQUE(team_id, event_occasion_id) | 発表の粒度＝チーム×発表会（`../glossary.md` §4・2026-07-24） |
 | event_occasion_id | int | NOT NULL | — | FK → event_occasions.id | 同上。`UNIQUE(id, event_occasion_id)` は `event_occasions.current_presentation_id` の複合 FK（6-3 `event_occasions`）を成立させるための制約 |
 | display_order | int | NULL | — | UNIQUE(event_occasion_id, display_order) DEFERRABLE INITIALLY DEFERRED | 発表エンティティの整数属性（H-5 決着）。**開始時刻・所要・休憩の列は追加しない（`../decisions.md` 2026-12-20 の発表会の日とタイムテーブルの時刻の行）**。**列名は `order` から改名**：`ORDER` は PostgreSQL の予約語で、生 SQL・ビュー・手動マイグレーションで引用符が必要になり事故りやすい |
+| day_id | int | NULL | — | 複合 FK → event_days(id, event_occasion_id)・CHECK（`display_order IS NULL OR day_id IS NOT NULL`） | どの日に発表するか（`../decisions.md` 2026-12-20 の発表会の日とタイムテーブルの時刻の行 ②）。**発表順を設定した発表は、どれか 1 つの日に入る**。日だけが決まって発表順が未設定の行もありうる。発表は自分の発表会の日しか指せない（複合 FK）。日が 1 つの発表会は、発表順を付けるときに、アプリがその日を入れる（先生は選ばない）。**暫定（確定の範囲の外）** |
 
 > **コメント・いいねのアンカーはこのテーブル**（2026-07-24）。差し替え・リンク変更で対象がずれない安定エンティティ。
 > **一意制約は `DEFERRABLE INITIALLY DEFERRED`**（`../decisions.md` 2026-09-21）：発表順の並び替えは「ほぼ毎回」起きる主要操作（`../hearing.md` §7-1）で、2チームの順番を1トランザクション内で入れ替える際に一時的な重複が生じうる。トランザクション終了時まで制約チェックを遅延させることで、一括更新を1本のUPDATEで書ける。**`display_order` が NULL の行**（発表順がまだ決まっていない）は、タイムテーブル・概要集の並びでは最後尾に置く（この並べ方は 06 の設計判断。出典なし）
@@ -585,7 +635,7 @@ erDiagram
 | 資料枠の未提出集計（進捗の分母） | **必須枠（`is_required = true`）のみを分母とする。** 任意枠は未提出でも警告色を使わない | `../decisions.md` 2026-11-06（H-15 の決着。全画面この規則で揃える） |
 | 発表会単位の提出率（SC-02（T）の「提出率」・SC-03 の提出状況サマリ） | `(その発表会の必須資料枠〔is_required = true〕のすべてに提出の行があるチームの数) / (その発表会と同じ年度のチームの数)`。**チーム単位で数える。** 提出の行は、概要枠は `summaries`、他の必須枠は `submissions` にある。チームの年度は `teams.class_id → classes.fiscal_year_id`（上の「作品の年度」と同じ）。**チームが 0 件の発表会と、必須資料枠が 0 件の発表会は、数えない**（値を返さず、どちらの 0 件かを区別して返す。両方が 0 件のときはチームが 0 件として扱う）。判定は、この値を返すデータ層の関数が行う | §3-2・**H-61 決着**（`../decisions.md` 2026-10-23。必須の資料枠のセル単位の提出率を置き換えた）・**H-66 の②決着**（同 2026-10-30。0 件の扱い）。必須枠だけを数えるのは H-15 の決着（同 2026-11-06）に沿う |
 | 「いま発表中」のハイライト | `event_occasions.current_presentation_id` を直接参照（導出ではなく列だが、状態遷移は先生の手動操作のみで自動遷移はしない） | §3-10。設計原則（`../requirements.md` §3 冒頭） |
-| 当日タイムテーブルの時刻表示 | 日ごとの設定（最初の発表の開始時刻・持ち時間・休憩）と、その日の発表の発表順から計算する。計算のしかたは、根拠の行の ③・④。**設定を持つ列や表はまだ無い**（実装の PR で 6-3 に足す） | `../decisions.md` 2026-12-20 の発表会の日とタイムテーブルの時刻の行 |
+| 当日タイムテーブルの時刻表示 | 日ごとの設定（最初の発表の開始時刻・持ち時間・休憩）と、その日の発表の発表順から計算する。計算のしかたは、根拠の行の ③・④。**設定は 6-3 の `event_days`（開始時刻・持ち時間）と `event_day_breaks`（休憩）が持つ** | `../decisions.md` 2026-12-20 の発表会の日とタイムテーブルの時刻の行 |
 | メンバーの表示名 | `team_members.user_id` が結びついた利用者（`users`）があればそのフルネーム、無ければ `team_members.name` | H-29・`../decisions.md` 2026-09-21（表示名の解決規則は1つだけ） |
 
 > **締切の NULL の扱い（H-27）は、未決の先行方針で組んでいる。** **前提**：締切が未設定の資料枠を許す（H-27）。**決着時に変わる箇所**：本表の遅延と差し替えの有無の導出式（締切なしの扱い）。**未決 ID**：H-27。**H-6（提出日時の2値化）は 2026-09-29 に決着済み**（`../decisions.md`）。
@@ -605,9 +655,10 @@ erDiagram
 | 種別 | 数 | 対象 | 6-3 の位置 |
 | --- | --- | --- | --- |
 | `DEFERRABLE INITIALLY DEFERRED` | 1 | `presentations` の `UNIQUE(event_occasion_id, display_order)` | `presentations` |
-| `CHECK` 制約 | 6 | `users.role`／`event_occasions.kind`／`comments.label`（最初の実装では使わないが、当面残す）／`works.publication_consent`／`works.consent_set_by` と `publication_consent` の相関（`(publication_consent = 'unset') = (consent_set_by IS NULL)`）／`summary_images` の位置と大きさ（4 列が有限の数で、`width`・`height` が正。`Infinity`・`NaN` を外すため、`'-Infinity'`・`'Infinity'` と比べる。暫定のテーブルの分） | `users`・`event_occasions`・`comments`・`works`・`summary_images` |
+| `CHECK` 制約 | 7 | `users.role`／`event_occasions.kind`／`comments.label`（最初の実装では使わないが、当面残す）／`works.publication_consent`／`works.consent_set_by` と `publication_consent` の相関（`(publication_consent = 'unset') = (consent_set_by IS NULL)`）／`summary_images` の位置と大きさ（4 列が有限の数で、`width`・`height` が正。`Infinity`・`NaN` を外すため、`'-Infinity'`・`'Infinity'` と比べる。暫定のテーブルの分）／`presentations` の `display_order IS NULL OR day_id IS NOT NULL`（発表順を設定した発表は、どれかの日に入る。暫定） | `users`・`event_occasions`・`comments`・`works`・`summary_images`・`presentations` |
 | 部分インデックス | 2 | 概要枠の部分ユニーク（`material_slots (event_occasion_id) WHERE slot_type = '概要'`）／`works` の `WHERE publication_consent = 'approved'`（6-5） | `material_slots`・6-5 |
 | 列の型の変更の移行（`USING`） | 1 本（6 列） | `material_slots.deadline`／`submissions`・`summaries` の `first_submitted_at`・`last_submitted_at`／`comments.created_at` を `timestamp` から `timestamptz` へ。各列に `USING "列" AT TIME ZONE 'UTC'` を付ける | `material_slots`・`submissions`・`summaries`・`comments` |
+| データの移し替え | 1 本 | `event_days` を作って、すべての発表会に日を 1 つずつ入れ、`event_occasions.event_date` を写す。発表順が設定されている発表を、その日に入れる。そのあとで CHECK を付け、最後に `event_date` の列を消す（Prisma が作る SQL は列を消すだけで、値を写さない）。**列を消すので、古いアプリとは両立しない**（`08-architecture.md` 8-7-3 の「手順の順序」の 3） | `event_days`・`presentations`・`event_occasions` |
 
 > **`USING` の根拠**：Prisma が生成する型の変更の移行には `USING` が無く、セッションの `TimeZone` が `Asia/Tokyo` の DB では、既存の値が 9 時間ずれる。`AT TIME ZONE 'UTC'` を足せば、UTC で保存されていた既存の値は同じ絶対時刻のまま残る（`../decisions.md` 2026-10-20・H-39 ④。蒲山の実測は PR #103 の会話）。移行ファイルは `prisma/migrations/20261016020606_timestamptz_for_time_columns`。**この `USING` は手書きで、移行を作り直すと失われる**（Prisma は生成しない）。
 > **精度**：移行後の型は Prisma の `@db.Timestamptz(3)`（ミリ秒）で、`prisma/schema.prisma` と移行 `20261016020606_timestamptz_for_time_columns` と一致する（2026-10-27 の確認）。精度は確定の範囲の外（冒頭の「確定の範囲」のとおり）。
@@ -618,14 +669,16 @@ erDiagram
 
 ### 参照動作（ON DELETE／ON UPDATE）
 
-6-3 は外部キーの参照先だけを定め、削除・更新のときの動作は書いていない。**原則は Prisma の既定のまま**とする：NULL を許す単一列の外部キーは `ON DELETE SET NULL`、それ以外（NOT NULL の外部キーと、複合外部キー 2 本）は `ON DELETE RESTRICT`、`ON UPDATE` は、下の表の複合外部キー 2 本を除いてすべて `CASCADE`。
+6-3 は外部キーの参照先だけを定め、削除・更新のときの動作は書いていない。**原則は Prisma の既定のまま**とする：NULL を許す単一列の外部キーは `ON DELETE SET NULL`、それ以外（NOT NULL の外部キーと、複合外部キー 3 本）は `ON DELETE RESTRICT`、`ON UPDATE` は、下の表の複合外部キー 3 本を除いてすべて `CASCADE`。
 
-**例外は次の 3 本**（`prisma/schema.prisma` の `@relation` で宣言）。いずれも、既定のままだと別の制約違反として止まり、原因が読み取りにくいエラーになるため、外部キー違反として先に止める。
+**例外は次の 5 本**（`prisma/schema.prisma` の `@relation` で宣言）。理由は、表のとおり。
 
 | 外部キー | 既定 | 採用 | 理由 |
 | --- | --- | --- | --- |
 | `works.consent_set_by` → `users.id` | `ON DELETE SET NULL` | **`ON DELETE RESTRICT`** | 公開許可を設定した利用者を削除すると `consent_set_by` だけが NULL になり、`publication_consent` との相関 CHECK（6-7 上表）に違反する |
 | `teams(leader_member_id, id)` → `team_members(id, team_id)` | `ON UPDATE CASCADE` | **`ON UPDATE NO ACTION`** | リーダーのメンバー行を他チームへ移すと、カスケードが `teams.id` を書き換えようとして `teams` の主キーの一意違反になる |
 | `event_occasions(current_presentation_id, id)` → `presentations(id, event_occasion_id)` | `ON UPDATE CASCADE` | **`ON UPDATE NO ACTION`** | 上と同じ理由（「いま発表中」の発表を他の発表会へ移すと、`event_occasions.id` の書き換えになる） |
+| `presentations(day_id, event_occasion_id)` → `event_days(id, event_occasion_id)` | `ON DELETE RESTRICT`・`ON UPDATE CASCADE` | **`ON DELETE NO ACTION`・`ON UPDATE NO ACTION`** | `event_occasion_id` は、発表のもう 1 本の外部キー（`event_occasions.id`）と共有する列で、カスケードがそちらを巻き込むのを避ける（上の 2 本と同じ形）。発表が入っている日は消せない（削除は、先生の入口で先に断る） |
+| `event_day_breaks.event_day_id` → `event_days.id` | `ON DELETE RESTRICT` | **`ON DELETE CASCADE`** | 休憩は日だけに従属する。日を消すときは、休憩も一緒に消す |
 
 > **コメントを参照する外部キーの参照動作は、既定のままにする**（`../decisions.md` 2026-10-26・T-2 の決定のあと。06 の設計判断）。削除は行を消さない（`comments.is_deleted`）ので、`comments.parent_comment_id`（`ON DELETE SET NULL`）と `comment_likes.comment_id`（`ON DELETE RESTRICT`）の動作は、通常の操作では働かない。いいねの付いたコメントにも、削除の印は付けられる（行は消えず、`comment_likes` の行にも触れない）。**働くのは、行を物理的に消したときだけ**で、親コメントを消すと返信がトップレベルへ移り、スレッドが崩れる。そのため、コメントの行の物理削除は、運用でも行わない。`parent_comment_id` を `ON DELETE RESTRICT` にして、DB で物理削除を止める案は、いまは採らない（通常の操作で働かない動作のために、移行と上の表の例外を足すことになるため）。物理削除が運用で要ると分かったら、あらためて決める。**決めないもの**：削除したコメントへのいいねを、表示するか・数えるか（T-2。決定が決めない点）。**未決 ID**：T-2。

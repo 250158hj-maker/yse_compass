@@ -4,6 +4,7 @@ import { useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/Button";
 import { InlineNotice } from "@/components/ui/InlineNotice";
 import { Modal } from "@/components/ui/Modal";
+import { useTransitionNudge } from "@/lib/use-transition-nudge";
 
 type Props = {
   open: boolean;
@@ -33,6 +34,7 @@ function OpenConfirmDialog({ onClose, onConfirm, pending, error, title, descript
   // 呼ぶ側の error には、別の操作の失敗が残っていることがある。ここで押したあとの失敗だけを出す。
   const [sent, setSent] = useState(false);
   const wasPending = useRef(false);
+  useTransitionNudge(pending); // 終わっても閉じられないままになるのを防ぐ
 
   const finish = useEffectEvent(() => {
     if (sent && !error) onClose();
@@ -62,7 +64,7 @@ function OpenConfirmDialog({ onClose, onConfirm, pending, error, title, descript
       </p>
       {/* 長い文を動かして読む間も、失敗の理由とボタンは下に見えたままにする。 */}
       <div
-        className="sticky bottom-0 -mx-6 -mb-6 bg-white px-6 pb-6 pt-5"
+        className="sticky bottom-0 bg-white pb-6 pt-5"
         // 開くボタンで Enter を押し続けたとき、移ったフォーカスの先のボタンが続けて押されるのを防ぐ。
         onKeyDown={(e) => {
           if (e.key === "Enter" && e.repeat) e.preventDefault();

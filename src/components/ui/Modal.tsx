@@ -8,6 +8,7 @@ const FOCUSABLE =
   'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
 // 開いている間だけ描く（呼ぶ側が出し分ける）。Esc と、背景を押したときは onClose を呼ぶ。
+// 下の余白は children が持つ（下に貼り付くボタンの行を、枠の下の端にそろえるため）。
 export function Modal({
   onClose,
   title,
@@ -63,7 +64,7 @@ export function Modal({
           if (main) {
             main.tabIndex = -1;
             main.style.outline = "none"; // キーボード操作のあとに、本文全体へフォーカスの枠が出ないように
-            main.focus();
+            main.focus({ preventScroll: true }); // 見ていた位置を動かさない
           }
         }
       }
@@ -74,6 +75,10 @@ export function Modal({
   return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+      // 背景を押しても、フォーカスを中に残す（処理中は、押しても閉じないため）。
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) e.preventDefault();
+      }}
       onClick={onClose}
     >
       <div
@@ -84,7 +89,7 @@ export function Modal({
         aria-label={title}
         aria-describedby={describedBy}
         onClick={(e) => e.stopPropagation()}
-        className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-lg bg-white p-6 shadow-xl outline-none"
+        className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-lg bg-white px-6 pt-6 shadow-xl outline-none"
       >
         <h2 className="mb-4 break-words text-lg font-semibold text-slate-900">{title}</h2>
         {children}

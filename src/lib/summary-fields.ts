@@ -15,7 +15,7 @@ export const SUMMARY_FIELDS: SummaryField[] = [
   { kind: "text", key: "introduction", label: "はじめに", hint: "課題・背景・目的。なぜこの制作に取り組んだのかを書いてください。", rows: 3 },
   { kind: "text", key: "workOverview", label: "作品概要", hint: "どんな作品かを書いてください。", rows: 4 },
   { kind: "extras" },
-  { kind: "text", key: "techStack", label: "開発環境", hint: "使用技術・開発環境を書いてください。アーカイブ検索の対象になります。", rows: 2 },
+  { kind: "text", key: "techStack", label: "開発環境", hint: "使用技術・開発環境を書いてください。", rows: 2 },
   { kind: "text", key: "closing", label: "終わりに", hint: "今後の課題・意気込み。", rows: 3 },
 ];
 

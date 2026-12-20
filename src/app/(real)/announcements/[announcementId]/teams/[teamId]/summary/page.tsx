@@ -9,7 +9,6 @@ import { getOccasion } from "@/lib/data/occasions";
 import { SubmissionError } from "@/lib/data/submissions";
 import { MAX_EXTRA_SECTIONS, getOwnSummary, getSummaryImages } from "@/lib/data/summaries";
 import { getTeam } from "@/lib/data/teams";
-import { formatDateTime } from "@/lib/format";
 import { parseId } from "@/lib/ids";
 import { prisma } from "@/lib/prisma";
 import { SummaryForm } from "./SummaryForm";
@@ -104,7 +103,6 @@ export default async function SummaryPage({ params }: { params: Promise<{ announ
             <InlineNotice tone="info">概要は、システムの統一レイアウトで概要集に束ねられます。字体・字の大きさ・文字の枠は変えられません。画像の位置と大きさは、紙面の上で決められます。</InlineNotice>
           </div>
         }
-        lastUpdated={summary && <p className="mt-2 text-xs text-slate-400">最終更新 {formatDateTime(summary.lastSubmittedAt.toISOString())}</p>}
         teamId={teamIdNum}
         occasionId={occasion.id}
         maxExtraSections={MAX_EXTRA_SECTIONS}

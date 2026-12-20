@@ -19,7 +19,6 @@ import { listOccasionPresentations } from "@/lib/data/presentation-list";
 import { getSummaryImages } from "@/lib/data/summaries";
 import { SubmissionError } from "@/lib/data/submissions";
 import { getTeam } from "@/lib/data/teams";
-import { formatDateTime } from "@/lib/format";
 import { parseId } from "@/lib/ids";
 import { neighbors } from "@/lib/neighbors";
 import { prisma } from "@/lib/prisma";
@@ -33,12 +32,12 @@ import { SummaryPaperView } from "./SummaryPaperView";
 // 対応: docs/design/04-screen.md SC-12（発表詳細・チーム × 発表会）／docs/requirements.md §3-5。Issue #184（モックの画面を本番仕様にする）。第 1 段階に、第 2 段階（概要の本文）を足した。
 // 見た目はモックのまま、データは data 層（getOccasion・getTeam・getPresentationDetail）、ユーザーは requireSessionUser から読む。画面で権限や公開の判定をしない。
 // 公開前の資料を聴く生徒に返さない線引きは関数が持つ（forbidden）。拒否されたときは、案内だけを出す。
-// 出すもの: 見出し（発表会・チーム名・作品名・クラス・リーダー・メンバー）、提出済みの資料のリンク（初回提出日時。締切後に差し替えがあれば最終更新日時。別タブで開く）、概要（概要集と同じ紙面。画像と、本文が空の自由な欄の見出しも出る。文字だけの表示は「文字で読む」に畳む。初回提出日時）、自チームの生徒には、資料と概要の枠のすぐ上に「資料を編集」「概要を編集」のリンク。
+// 出すもの: 見出し（発表会・チーム名・作品名・クラス・リーダー・メンバー）、提出済みの資料のリンク（別タブで開く）、概要（概要集と同じ紙面。画像と、本文が空の自由な欄の見出しも出る。文字だけの表示は「文字で読む」に畳む）、自チームの生徒には、資料と概要の枠のすぐ上に「資料を編集」「概要を編集」のリンク。
 // 含めない（関数がまだ無い、または列が無い）:
 //   - 作品の説明：DB に列が無い（H-49 の先行方針）。
 //   - 資料の「未提出」の行：関数は、提出済みのリンクだけを返す（04 の SC-12 のとおり）。
 // 概要の項目は、H-37 の先行方針（L2）のとおり（getPresentationDetail の戻り値は、H-37 が決着して項目が変わったら変わる）。並びは概要集の節の並び（05 の 5-2-3）。
-//   日時は「初回提出」だけ出す（資料の行と同じ基準。「最終更新」を出す条件〔締切後の差し替え〕は、概要については関数が返さない）。
+//   資料も概要も、提出した日時は出さない（出すのは提出状況一覧〔SC-06〕だけ：decisions.md 2026-12-20）。
 // 前・次のチームへの移動は、listOccasionPresentations の並び（タイムテーブルと同じ発表順）で隣を出す。一覧が返らない人（公開前の生徒）には出さない。
 // コメント・返信・編集と削除・いいね（発表とコメント）は、データ層（listPresentationComments）が返す canPost・canReply・canEdit・canDelete・canLike に従って出す。画面で権限の判定をしない。
 // モックの 3 状態（閲覧不可・閲覧＋コメント・投稿＋返信）のうち、閲覧不可は案内だけ、あとの 2 つは canReply の有無で分かれる。ラベルは付けない（decisions.md 2026-11-05）。返信の「先生」の印は、データ層が返信者のロールを返さないので出さない。
@@ -237,13 +236,7 @@ export default async function PresentationDetailPage({ params }: { params: Promi
                 key={l.slotId}
                 className="flex items-center justify-between rounded-lg border border-slate-200 bg-white p-4 shadow-sm shadow-slate-900/5"
               >
-                <div className="flex flex-col">
-                  <span className="font-medium text-slate-900">{l.slotType}</span>
-                  <span className="text-xs text-slate-400">
-                    初回提出 {formatDateTime(l.firstSubmittedAt.toISOString())}
-                    {l.lastUpdatedAt && `・最終更新 ${formatDateTime(l.lastUpdatedAt.toISOString())}`}
-                  </span>
-                </div>
+                <span className="font-medium text-slate-900">{l.slotType}</span>
                 {/* 提出のときに https の URL だけを受けている（submissions.ts）が、リンクにする前にもう一度確かめる。 */}
                 {isValidUrl(l.url) ? (
                   <MaterialLink href={l.url} className="text-sm text-brand-600 hover:underline">
@@ -277,7 +270,6 @@ export default async function PresentationDetailPage({ params }: { params: Promi
             ) : (
               summaryText
             )}
-            <p className="mt-4 text-xs text-slate-400">初回提出 {formatDateTime(detail.summary.firstSubmittedAt.toISOString())}</p>
           </Card>
           )}
         </section>

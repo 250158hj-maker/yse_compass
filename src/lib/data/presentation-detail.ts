@@ -50,7 +50,7 @@ export async function getPresentationDetail(db: Db, actor: Actor, teamId: number
       slotType: x.materialSlot.slotType,
       url: x.url,
       firstSubmittedAt: x.firstSubmittedAt,
-      // 締切後に差し替えがあったときだけ最終更新日時を添える（§3-5）。
+      // 締切後に差し替えがあったときだけ最終更新日時を返す（いまは画面に出していない：decisions.md 2026-12-20）。
       lastUpdatedAt: isReplacedAfterDeadline(x.firstSubmittedAt, x.lastSubmittedAt, x.materialSlot.deadline) ? x.lastSubmittedAt : null,
     })),
     summary: summary && { ...summary, extraSections: toExtraSections(summary.extraSections) },

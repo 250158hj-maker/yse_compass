@@ -38,7 +38,6 @@ export function SummaryForm({
   initialImages,
   submitted,
   notice,
-  lastUpdated,
 }: {
   teamId: number;
   occasionId: number;
@@ -46,9 +45,8 @@ export function SummaryForm({
   initial: SummaryInitial;
   initialImages: PlacedImage[];
   submitted: boolean;
-  // 入力欄の上に出す注意書き。拡大している間は隠す。最終更新の表示は、拡大していても出す。
+  // 入力欄の上に出す注意書き。拡大している間は隠す。
   notice: React.ReactNode;
-  lastUpdated: React.ReactNode;
 }) {
   const { run, pending, error, clearError } = useSummaryAction();
   // 画像：位置と大きさ（紙面の pt）。足した画像も、位置の変更・削除も、「提出する／更新する」で保存される。
@@ -264,7 +262,6 @@ export function SummaryForm({
   return (
     <>
     {!expanded && notice}
-    {lastUpdated}
     <div ref={wrapRef} className={`scroll-mt-20 ${expanded ? "" : "lg:grid lg:grid-cols-2 lg:gap-8"}`}>
     <form
       ref={formRef}

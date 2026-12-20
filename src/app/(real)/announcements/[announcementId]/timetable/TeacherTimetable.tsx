@@ -45,6 +45,11 @@ export function TeacherTimetable({
   const isLocked = (r: TimetableRowData) => r.isCurrent || r.isDone;
 
   function move(fromIndex: number, toIndex: number) {
+    // 日が 2 つ以上のとき、発表順が未設定の行は動かせない（保存する番号が無い）。画面で動かしたまま残すと、保存されていないのに動いて見えるので、並びを戻す。
+    if (dayCount >= 2 && byId.get(orderIds[fromIndex])?.displayOrder === null) {
+      setOrderIds(serverIds);
+      return;
+    }
     const next = [...orderIds];
     const [moved] = next.splice(fromIndex, 1);
     next.splice(toIndex, 0, moved);

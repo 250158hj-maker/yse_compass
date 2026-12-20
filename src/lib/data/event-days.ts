@@ -158,7 +158,7 @@ function isValidSettings(s: unknown): s is DayScheduleSettings {
   for (const b of v.breaks) {
     if (typeof b !== "object" || b === null) return false;
     const { afterPosition, durationMin } = b as Record<string, unknown>;
-    if (!isIntInRange(afterPosition, 1, Number.MAX_SAFE_INTEGER) || !isIntInRange(durationMin, MIN_BREAK_DURATION_MIN, MAX_BREAK_DURATION_MIN)) return false;
+    if (!isId(afterPosition) || !isIntInRange(durationMin, MIN_BREAK_DURATION_MIN, MAX_BREAK_DURATION_MIN)) return false;
     if (positions.has(afterPosition)) return false;
     positions.add(afterPosition);
   }

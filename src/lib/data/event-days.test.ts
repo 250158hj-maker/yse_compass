@@ -197,6 +197,7 @@ describeDb("setDaySchedule（日ごとの設定）", () => {
         { ...ok, teamDurationMin: 181 },
         { ...ok, teamDurationMin: 15.5 },
         { ...ok, breaks: [{ afterPosition: 0, durationMin: 10 }] },
+        { ...ok, breaks: [{ afterPosition: 2_147_483_648, durationMin: 10 }] },
         { ...ok, breaks: [{ afterPosition: 2, durationMin: 0 }] },
         { ...ok, breaks: [{ afterPosition: 2, durationMin: 121 }] },
         { ...ok, breaks: [{ afterPosition: 2, durationMin: 10 }, { afterPosition: 2, durationMin: 5 }] },

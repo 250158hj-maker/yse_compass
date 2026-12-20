@@ -11,7 +11,7 @@ import type { Actor } from "@/lib/data/years";
 // SC-05 の「名称」は実装しない：event_occasions に名称の列が無い（禁則1）。
 // 認可の一次防衛線はここに置く（画面や Server Action が先に弾いても、ここでも必ず確かめる）。
 
-type Db = Pick<PrismaClient, "materialSlot" | "eventOccasion" | "eventDay">;
+type Db = Pick<PrismaClient, "materialSlot" | "eventOccasion" | "eventDay" | "$queryRaw"> & Partial<Pick<PrismaClient, "$transaction">>;
 
 export type SlotErrorCode =
   | "forbidden"
@@ -153,10 +153,15 @@ export async function updateOccasionDate(db: Db, actor: Actor, occasionId: numbe
   if (!isId(occasionId)) throw new SlotError("invalid_input");
   const date = eventDate === null ? null : parseDateOnly(eventDate);
   if (eventDate !== null && date === null) throw new SlotError("invalid_input");
-  const days = await db.eventDay.findMany({ where: { eventOccasionId: occasionId }, select: { id: true }, take: 2 });
-  if (days.length === 0) throw new SlotError("occasion_not_found");
-  if (days.length > 1) throw new SlotError("invalid_input");
-  await db.eventDay.update({ where: { id: days[0].id }, data: { eventDate: date } });
+  // 日を数えてから書くまでの間に、日の追加（event-days.ts の addEventDay）が入らないよう、発表会の行を FOR UPDATE でロックする（addEventDay と同じ）。
+  const run = async (tx: Db) => {
+    await tx.$queryRaw`SELECT id FROM event_occasions WHERE id = ${occasionId} FOR UPDATE`;
+    const days = await tx.eventDay.findMany({ where: { eventOccasionId: occasionId }, select: { id: true }, take: 2 });
+    if (days.length === 0) throw new SlotError("occasion_not_found");
+    if (days.length > 1) throw new SlotError("invalid_input");
+    await tx.eventDay.update({ where: { id: days[0].id }, data: { eventDate: date } });
+  };
+  await (db.$transaction ? db.$transaction((tx) => run(tx)) : run(db));
   return { id: occasionId, eventDate: date };
 }
 

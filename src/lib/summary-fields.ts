@@ -12,14 +12,13 @@ export type SummaryField =
 
 // 欄の並びは、概要集の節の並び（05 の 5-2-3：はじめに・作品概要・自由な欄・開発環境・終わりに）に合わせる。
 export const SUMMARY_FIELDS: SummaryField[] = [
-  { kind: "text", key: "introduction", label: "はじめに", hint: "課題・背景・目的。なぜこの制作に取り組んだのかを書いてください。", rows: 3 },
-  { kind: "text", key: "workOverview", label: "作品概要", hint: "どんな作品かを書いてください。", rows: 4 },
+  { kind: "text", key: "introduction", label: "はじめに", hint: "課題・背景・目的", rows: 3 },
+  { kind: "text", key: "workOverview", label: "作品概要", rows: 4 },
   { kind: "extras" },
   { kind: "text", key: "techStack", label: "開発環境", hint: "使用技術・開発環境を書いてください。アーカイブ検索の対象になります。", rows: 2 },
   { kind: "text", key: "closing", label: "終わりに", hint: "今後の課題・意気込み。", rows: 3 },
 ];
 
-// 自由な欄の見出し・本文のラベルと説明文。
-export const EXTRA_HEADING_HINT = "チームで決める見出しです（例：機能一覧、画面の構成）。";
+// 自由な欄の見出し・本文のラベル。
 export const extraHeadingLabel = (n: number) => `自由な欄 ${n} の見出し`;
 export const extraBodyLabel = (n: number) => `自由な欄 ${n} の本文`;

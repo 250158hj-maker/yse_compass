@@ -278,7 +278,6 @@ export function CommentSection({ teamId, occasionId, data }: { teamId: number; o
                     // 改行した分だけ欄を伸ばす（対応していないブラウザは rows で、対応しているブラウザは field-sizing で）。
                     className={`${fieldClassName} field-sizing-content max-h-40`}
                     rows={Math.min(6, replyDraft.split("\n").length)}
-                    placeholder="返信を入力"
                     value={replyDraft}
                     onChange={(e) => setReplyDraft(e.target.value)}
                     // Enter で送信、Shift+Enter で改行。日本語の変換を決める Enter では送らない（Safari は、その Enter で isComposing が false になるので、keyCode も見る）。

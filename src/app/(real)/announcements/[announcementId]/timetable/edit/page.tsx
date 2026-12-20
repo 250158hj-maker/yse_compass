@@ -52,7 +52,7 @@ export default async function TimetableEditPage({ params }: { params: Promise<{ 
           { label: "編集" },
         ]}
       />
-      <PageHeader eyebrow={title} title="タイムテーブル編集" meta={<PhaseBadge phase={occasion.kind as AnnouncementPhase} />} />
+      <PageHeader title="タイムテーブル編集" meta={<PhaseBadge phase={occasion.kind as AnnouncementPhase} />} />
 
       {user.role !== "teacher" ? (
         <div className="mt-6">

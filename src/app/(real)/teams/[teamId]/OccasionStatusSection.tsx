@@ -46,7 +46,7 @@ export function OccasionStatusSection({ teamId, occasions }: { teamId: number; o
                     <li key={slot.slotId} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                       <span className={`w-40 shrink-0 ${slot.isRequiredMissing ? "font-medium text-rose-700" : "text-slate-700"}`}>
                         {slot.slotType}
-                        <span className="ml-1 text-xs text-slate-400">{slot.isRequired ? "(必須)" : "(任意)"}</span>
+                        {!slot.isRequired && <span className="ml-1 text-xs text-slate-400">(任意)</span>}
                       </span>
                       {slot.status === "missing" ? (
                         <StatusBadge status="未提出" />

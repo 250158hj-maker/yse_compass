@@ -45,7 +45,7 @@ export function EditYearForm({ id, year, classes, onDone }: { id: number; year: 
   return (
     <form onSubmit={submit} className="mt-4 border-t border-slate-200 pt-4">
       <div className="max-w-xs">
-        <FormField label="年度" htmlFor={`edit-year-${id}`} required hint="西暦 4 桁（例：2027）">
+        <FormField label="年度（西暦）" htmlFor={`edit-year-${id}`} required>
           <input
             id={`edit-year-${id}`}
             type="number"
@@ -61,7 +61,6 @@ export function EditYearForm({ id, year, classes, onDone }: { id: number; year: 
 
       <fieldset className="mb-4">
         <legend className="mb-1 text-sm font-medium text-slate-700">クラス</legend>
-        <p className="mb-2 text-xs text-slate-400">名前を直したり、クラスを足したり、消したりできます。チームが登録されているクラスと、最後の 1 クラスは消せません。</p>
         <div className="space-y-2">
           {rows.map((r, i) => (
             <div key={r.key} className="flex items-center gap-2">

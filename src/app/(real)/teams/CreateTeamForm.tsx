@@ -96,7 +96,7 @@ export function CreateTeamForm({ years, initialYearId }: { years: YearOption[]; 
           <FormField label="チーム名" htmlFor="team-name" required>
             <input id="team-name" className={fieldClassName} value={name} onChange={(e) => setName(e.target.value)} />
           </FormField>
-          <FormField label="作品名" htmlFor="work-title" hint="あとから入れても構いません。">
+          <FormField label="作品名" htmlFor="work-title">
             <input id="work-title" className={fieldClassName} value={workTitle} onChange={(e) => setWorkTitle(e.target.value)} />
           </FormField>
         </div>

@@ -9,7 +9,7 @@ import { describeDb } from "@/test/describe-db";
 // DB を使うテスト。流儀は years.test.ts と同じ（各テストはトランザクションの中で動かし、最後に取り消す）。
 // DB が失敗すると PostgreSQL はそのトランザクションを中止するので、DB のエラーを期待する検証は各テストの最後に置く。
 
-type Db = Parameters<typeof addMaterialSlot>[0] & Parameters<typeof setupFiscalYear>[0] & Pick<PrismaClient, "submission" | "schoolClass" | "team" | "teamMember" | "$transaction">;
+type Db = Parameters<typeof addMaterialSlot>[0] & Parameters<typeof setupFiscalYear>[0] & Pick<PrismaClient, "submission" | "schoolClass" | "team" | "teamMember" | "user" | "$transaction">;
 
 class Rollback extends Error {}
 

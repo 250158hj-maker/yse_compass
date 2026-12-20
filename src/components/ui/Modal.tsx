@@ -7,15 +7,16 @@ import { createPortal } from "react-dom";
 const FOCUSABLE =
   'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
+// 開いている間だけ描く（呼ぶ側が出し分ける）。Esc と、背景を押したときは onClose を呼ぶ。
 export function Modal({
-  open,
   onClose,
   title,
+  describedBy,
   children,
 }: {
-  open: boolean;
   onClose: () => void;
   title: string;
+  describedBy?: string;
   children: ReactNode;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -25,7 +26,6 @@ export function Modal({
   // 開いたら中へフォーカスを移し、開いている間は Tab を中だけで回し、閉じたら開く前の場所へ戻す。
   // 中のどこから始めるかは、`data-autofocus` を付けた要素（無ければ最初の操作できる要素）が決める。
   useEffect(() => {
-    if (!open) return;
     const dialog = dialogRef.current;
     if (!dialog) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -68,9 +68,7 @@ export function Modal({
         }
       }
     };
-  }, [open]);
-
-  if (!open) return null;
+  }, []);
 
   // 呼び出した場所が画面の幅で隠れても消えないように、body の直下に出す。
   return createPortal(
@@ -84,20 +82,11 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        aria-describedby={describedBy}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-lg bg-white p-6 shadow-xl outline-none"
+        className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-lg bg-white p-6 shadow-xl outline-none"
       >
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="閉じる"
-            className="text-slate-500 hover:text-slate-700"
-          >
-            ✕
-          </button>
-        </div>
+        <h2 className="mb-4 break-words text-lg font-semibold text-slate-900">{title}</h2>
         {children}
       </div>
     </div>,

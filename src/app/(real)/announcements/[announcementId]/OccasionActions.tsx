@@ -147,7 +147,7 @@ function OccasionMenu({ occasionId, isPublished }: { occasionId: number; isPubli
                 toggleRef.current?.focus();
                 publish.ask();
               }}
-              className={`${item} ${isPublished ? "text-rose-600" : "text-slate-700"} disabled:text-slate-300`}
+              className={`${item} text-slate-700 disabled:text-slate-300`}
             >
               {publish.label}
             </button>

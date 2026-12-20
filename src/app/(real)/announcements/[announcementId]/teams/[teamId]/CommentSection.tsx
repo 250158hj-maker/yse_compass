@@ -306,8 +306,10 @@ export function CommentSection({ teamId, occasionId, data }: { teamId: number; o
           if (id === null) return;
           run(() => deleteCommentAction(id));
         }}
-        title="コメントを削除します"
-        description="削除すると、このコメントは「このコメントは削除されました」と表示されます。返信は残ります。"
+        pending={pending}
+        error={error}
+        title="このコメントを削除しますか？"
+        description="元に戻せません。返信は残ります。"
         confirmLabel="削除する"
         confirmVariant="danger"
       />

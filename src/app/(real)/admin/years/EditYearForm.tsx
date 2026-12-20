@@ -21,6 +21,7 @@ export function EditYearForm({ id, year, classes, onDone }: { id: number; year: 
   const [rows, setRows] = useState<ClassRow[]>(() => classes.map((c, i) => ({ key: i + 1, id: c.id, name: c.name, teamCount: c.teamCount })));
   const [nextKey, setNextKey] = useState(classes.length + 1);
   const [formError, setFormError] = useState<string | null>(null);
+  // 確認に出す名前は、入力中の値ではなく、保存済みのもの。
   const [deleting, setDeleting] = useState<ClassRow | null>(null);
   // 最後の 1 クラスは消せない（0 件だと、その年度にチームを作れなくなる）。数えるのは、保存済みのクラスだけ。
   const savedCount = rows.filter((r) => r.id !== undefined).length;
@@ -81,7 +82,7 @@ export function EditYearForm({ id, year, classes, onDone }: { id: number; year: 
               ) : savedCount <= 1 ? (
                 <span className="shrink-0 whitespace-nowrap text-xs text-slate-500">最後の 1 クラスは消せません</span>
               ) : (
-                <Button type="button" variant="danger" className="shrink-0 whitespace-nowrap" disabled={pending} aria-label={`クラス ${i + 1} を削除する`} onClick={() => setDeleting(r)}>
+                <Button type="button" variant="danger" className="shrink-0 whitespace-nowrap" disabled={pending} aria-label={`クラス ${i + 1} を削除する`} onClick={() => setDeleting({ ...r, name: classes.find((c) => c.id === r.id)?.name ?? r.name })}>
                   削除
                 </Button>
               )}
@@ -110,8 +111,10 @@ export function EditYearForm({ id, year, classes, onDone }: { id: number; year: 
           const classId = target.id;
           run(() => deleteClassAction(id, classId), () => setRows((current) => current.filter((x) => x.key !== target.key)));
         }}
+        pending={pending}
+        error={error}
         title={`クラス「${deleting?.name ?? ""}」を削除しますか？`}
-        description="削除すると元に戻せません（同じ名前でクラスを足し直すことはできます）。チームが 1 つも無いクラスだけ削除できます。"
+        description="元に戻せません。"
         confirmLabel="削除する"
         confirmVariant="danger"
       />

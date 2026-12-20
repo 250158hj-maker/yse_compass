@@ -10,7 +10,8 @@ import { setYearArchivedAction } from "@/lib/actions/years";
 import { EditYearForm } from "./EditYearForm";
 import { useYearAction } from "./use-year-action";
 
-// 年度のアーカイブと解除は、先生の明示操作（時刻や条件による自動遷移は持たない）。確認のダイアログを経由する（ConfirmDialog の注記のとおり）。
+// 年度のアーカイブと解除は、先生の明示操作（時刻や条件による自動遷移は持たない）。
+// 確認を出すのは、生徒が使えなくなるアーカイブだけ。解除は、同じボタンで元に戻せるので出さない。
 // 【編集】は、誤って登録した年度の数字・クラス名の訂正と、チームの無いクラスの削除（年度の削除は持たない）。
 export function YearRow({ id, year, isArchived, classes }: { id: number; year: number; isArchived: boolean; classes: { id: number; name: string; teamCount: number }[] }) {
   const { run, pending, error } = useYearAction();
@@ -28,7 +29,15 @@ export function YearRow({ id, year, isArchived, classes }: { id: number; year: n
           <Button variant="secondary" disabled={pending || editing} onClick={() => setEditing(true)}>
             編集
           </Button>
-          <Button variant="secondary" disabled={pending} onClick={() => setConfirming(true)}>
+          <Button
+            variant="secondary"
+            disabled={pending}
+            // アーカイブの確認で Enter を押し続けたとき、戻ってきたフォーカスで、続けて解除されるのを防ぐ。
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && e.repeat) e.preventDefault();
+            }}
+            onClick={() => (isArchived ? run(() => setYearArchivedAction(id, false)) : setConfirming(true))}
+          >
             {isArchived ? "アーカイブを解除" : "年度をアーカイブ"}
           </Button>
         </div>
@@ -42,14 +51,12 @@ export function YearRow({ id, year, isArchived, classes }: { id: number; year: n
       <ConfirmDialog
         open={confirming}
         onClose={() => setConfirming(false)}
-        onConfirm={() => run(() => setYearArchivedAction(id, !isArchived))}
-        title={isArchived ? `${year}年度のアーカイブを解除しますか？` : `${year}年度をアーカイブしますか？`}
-        description={
-          isArchived
-            ? "運営の画面（発表会一覧など）に戻ります。アーカイブはいつでも解除でき、また戻すこともできます。"
-            : "運営の画面（発表会一覧など）から外れ、アーカイブへ移ります。解除すれば元に戻ります。"
-        }
-        confirmLabel={isArchived ? "解除する" : "アーカイブする"}
+        onConfirm={() => run(() => setYearArchivedAction(id, true))}
+        pending={pending}
+        error={error}
+        title={`${year}年度をアーカイブしますか？`}
+        description="生徒は、この年度の発表会を見ることも、提出もできなくなります。解除すれば元に戻ります。"
+        confirmLabel="アーカイブする"
       />
     </Card>
   );

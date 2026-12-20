@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
+import { parseDateOnly } from "@/lib/data/event-days";
 import { isId } from "@/lib/ids";
 import type { Actor } from "@/lib/data/years";
 
@@ -146,20 +147,16 @@ export async function deleteMaterialSlot(db: Db, actor: Actor, slotId: number) {
 
 // 日程（開催日）の編集。event_days.event_date は日付だけを持つ（タイムゾーンを持たない）ので、"YYYY-MM-DD" の文字列で受ける。null で未設定に戻す。
 // 発表会は日を 1 つ以上持つ（decisions.md 2026-12-20）。この入口は、SC-05 の入力欄が 1 つのあいだ使うもので、発表会に 1 つだけある日の日付を直す。
-// 日の追加・日付の変更・削除は、別の入口にする（日が 2 つ以上のときの、同じ日付と日の並びの検査もそこで行う）。
+// 日が 2 つ以上あるときは、日ごとに直す（lib/data/event-days.ts の updateEventDay。同じ日付と日の並びの検査もそちらにある）ので、ここでは invalid_input にする。
 export async function updateOccasionDate(db: Db, actor: Actor, occasionId: number, eventDate: string | null) {
   assertTeacher(actor);
   if (!isId(occasionId)) throw new SlotError("invalid_input");
-  let date: Date | null = null;
-  if (eventDate !== null) {
-    // 年は西暦 4 桁で 1000 以上（年度と同じ。0000 年は PostgreSQL が拒む）。
-    if (typeof eventDate !== "string" || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(eventDate)) throw new SlotError("invalid_input");
-    date = new Date(`${eventDate}T00:00:00Z`);
-    // 2026-02-30 のような実在しない日付は、Date が繰り上げるので、書き戻して一致を確かめる。
-    if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== eventDate) throw new SlotError("invalid_input");
-  }
-  const { count } = await db.eventDay.updateMany({ where: { eventOccasionId: occasionId }, data: { eventDate: date } });
-  if (count === 0) throw new SlotError("occasion_not_found");
+  const date = eventDate === null ? null : parseDateOnly(eventDate);
+  if (eventDate !== null && date === null) throw new SlotError("invalid_input");
+  const days = await db.eventDay.findMany({ where: { eventOccasionId: occasionId }, select: { id: true }, take: 2 });
+  if (days.length === 0) throw new SlotError("occasion_not_found");
+  if (days.length > 1) throw new SlotError("invalid_input");
+  await db.eventDay.update({ where: { id: days[0].id }, data: { eventDate: date } });
   return { id: occasionId, eventDate: date };
 }
 

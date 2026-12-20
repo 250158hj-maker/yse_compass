@@ -11,6 +11,9 @@ const messages: Record<Code, string> = {
   presentation_not_found: "発表が見つかりません。画面を読み込み直してください。",
   presentation_locked: "発表中と、それより前の行は動かせません。画面を読み込み直してください。",
   duplicate_order: "発表順が重なりました。画面を読み込み直してください。",
+  day_not_found: "日が見つかりません。画面を読み込み直してください。",
+  day_required: "発表順を付けるには、どの日に発表するかを決めてください。",
+  day_order_conflict: "早い日の発表を、遅い日の発表より前の順にしてください。",
 };
 
 export function timetableErrorMessage(code: Code): string {

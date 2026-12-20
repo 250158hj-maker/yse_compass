@@ -3,7 +3,7 @@ import type { TextItem } from "pdfjs-dist/types/src/display/api";
 
 // テスト用：PDF に印字された文字と位置を、ページごとに読む（pdfjs-dist の getTextContent。画像にはしない）。
 // 座標は PDF の座標で、原点は左下（y は下から数える）。決定の確かめ（紙に出る番号）に使う。
-export type PdfTextItem = { str: string; x: number; y: number };
+export type PdfTextItem = { str: string; x: number; y: number; width: number };
 export type PdfPageText = { width: number; height: number; items: PdfTextItem[] };
 
 export async function readPdfText(pdf: Uint8Array): Promise<PdfPageText[]> {
@@ -18,7 +18,7 @@ export async function readPdfText(pdf: Uint8Array): Promise<PdfPageText[]> {
       const content = await page.getTextContent();
       const items = content.items
         .filter((item): item is TextItem => "str" in item && item.str.trim() !== "")
-        .map((item) => ({ str: item.str, x: item.transform[4], y: item.transform[5] }));
+        .map((item) => ({ str: item.str, x: item.transform[4], y: item.transform[5], width: item.width }));
       pages.push({ width, height, items });
     }
     return pages;

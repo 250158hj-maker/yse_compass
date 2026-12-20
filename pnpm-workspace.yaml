@@ -6,3 +6,5 @@ allowBuilds:
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver
+patchedDependencies:
+  '@react-pdf/textkit@7.0.1': patches/@react-pdf__textkit@7.0.1.patch

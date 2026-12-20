@@ -1,7 +1,7 @@
-import path from "node:path";
-import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
+import { Document, Image, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import { PDFDocument } from "pdf-lib";
 import type { ExtraSection, ImagePlacement } from "@/lib/data/summaries";
+import { PDF_FONT_FAMILY as FONT_FAMILY, registerPdfFont as registerFont } from "@/lib/pdf/font";
 
 // 対応: docs/requirements.md §3-3（概要集の生成）・design/05-output.md 5-1（目次とページ番号・前後のページ）・5-2（概要ページの統一レイアウト）・5-4（生成手段：純粋 JS の PDF ライブラリ）。
 // 寸法・字体・節の順序は、5-2 の仮置き（決定ではない）のとおり。決着したら変わる箇所は、5-2 の「決着したときに変わる箇所」の表。
@@ -57,34 +57,6 @@ const CONTACT_LINES = [
   "TEL 045-367-1881　FAX 045-366-3633",
   "https://www.yse.ac.jp/",
 ];
-
-const FONT_FAMILY = "NotoSansJP";
-const FONT_DIR = path.join(process.cwd(), "node_modules", "@expo-google-fonts", "noto-sans-jp");
-
-const NO_LINE_START = /[、。，．・：；？！ー)）」』】〕〉》ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ]/;
-
-let fontRegistered = false;
-function registerFont() {
-  if (fontRegistered) return;
-  Font.register({
-    family: FONT_FAMILY,
-    fonts: [
-      { src: path.join(FONT_DIR, "400Regular", "NotoSansJP_400Regular.ttf"), fontWeight: 400 },
-      { src: path.join(FONT_DIR, "700Bold", "NotoSansJP_700Bold.ttf"), fontWeight: 700 },
-    ],
-  });
-  // 日本語は文字の間で折り返せる。1 文字ずつの間に空の音節を挟むと、ハイフンを足さずに切れる位置になる（音節どうしの切れ目では textkit が「-」を足す）。
-  // 行頭に置けない文字（閉じ括弧・句読点・小書きの仮名など）は、前の文字にくっつける。文字の集合は仮のもの（5-2-1 の範囲は未決）。開き括弧が行末に来るのは防がない。
-  Font.registerHyphenationCallback((word) => {
-    const units: string[] = [];
-    for (const ch of Array.from(word)) {
-      if (units.length > 0 && NO_LINE_START.test(ch)) units[units.length - 1] += ch;
-      else units.push(ch);
-    }
-    return units.flatMap((u) => [u, ""]);
-  });
-  fontRegistered = true;
-}
 
 // 寸法は 5-2-1・5-2-2 の仮置き（pt）。
 const styles = StyleSheet.create({

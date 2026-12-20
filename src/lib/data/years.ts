@@ -8,17 +8,28 @@ import { MAX_CLASS_NAME_LENGTH } from "@/lib/year-rules";
 //   H-57 年度は先生が整数で入力する。同じ year はエラーで拒む（UNIQUE）／
 //   H-27 資料枠の締切は NULL（未設定）で生成する。
 // 決着済み（decisions.md 2026-11-02）: クラス名は前年度のクラスを初期値に出し（前年度が無ければ空）、確定の前に先生が編集できる。クラスが 0 件のときは確定させない。
-//   クラスは年度セットアップが作る（チーム管理の側には作成を持たせない）。セットアップの後に SC-19 でクラスを足す・名前を直すことも決まっており、updateFiscalYear が受け持つ（削除は決めていないので持たない）。
+//   クラスは年度セットアップが作る（チーム管理の側には作成を持たせない）。セットアップの後に SC-19 でクラスを足す・名前を直すことも決まっており、updateFiscalYear が受け持つ。
+//   クラスの削除は 2026-12-18 の【変更】の行で決まった（チームが 1 つも属さないクラスだけ・最後の 1 クラスは不可・先生だけ）。deleteClass が受け持つ。
 //   チーム登録は年度セットアップの後（H-9 の「順序を強制しない」は 2026-11-02 の【変更】の行で改めた。2 つが別の操作であることと、セットアップがチームを作らないことは変わらない）。
 // 認可の一次防衛線はここに置く（画面や Server Action が先に弾いても、ここでも必ず確かめる）。
 
 type Db = Pick<PrismaClient, "fiscalYear">;
+// deleteClass が使う（クラスの表だけ）。Db を広げると、setupFiscalYear の引数の型から Db を導いている他のテストが壊れる。
+type ClassDb = Pick<PrismaClient, "schoolClass">;
 
 // 実行主体。#125（lib/data/teams.ts）の Actor と同じ形（userId は users.id を文字列にした値・H-30 に備えて別名にしている）。
 export type ActorUserId = string;
 export type Actor = { userId: ActorUserId; role: UserRole };
 
-export type YearErrorCode = "forbidden" | "invalid_input" | "duplicate_year" | "duplicate_class" | "year_not_found";
+export type YearErrorCode =
+  | "forbidden"
+  | "invalid_input"
+  | "duplicate_year"
+  | "duplicate_class"
+  | "year_not_found"
+  | "class_not_found"
+  | "class_has_teams"
+  | "last_class";
 
 export class YearError extends Error {
   constructor(readonly code: YearErrorCode) {
@@ -71,7 +82,12 @@ export async function listFiscalYears(db: Db, actor: Actor) {
   assertTeacher(actor);
   return db.fiscalYear.findMany({
     orderBy: { year: "desc" },
-    select: { id: true, year: true, isArchived: true, classes: { select: { id: true, name: true }, orderBy: { name: "asc" } } },
+    select: {
+      id: true,
+      year: true,
+      isArchived: true,
+      classes: { select: { id: true, name: true, _count: { select: { teams: true } } }, orderBy: { name: "asc" } },
+    },
   });
 }
 
@@ -122,7 +138,7 @@ export async function setupFiscalYear(db: Db, actor: Actor, input: SetupYearInpu
 }
 
 // 年度の訂正：年度の数字と、クラスの名前の直し・追加（decisions.md 2026-11-02 のクラスの入力の行。誤って登録したときの手当て）。
-// 年度そのものの削除はしない（運用の方針）。クラスの削除も、チームが結びつくため決めていないので持たない。
+// 年度そのものの削除はしない（運用の方針）。クラスの削除は deleteClass が受け持つので、入力に含まれない既存のクラスは、ここでは消さない。
 // 1 回の更新（Prisma の入れ子の更新は 1 トランザクション）で、途中までの反映を残さない。
 // アーカイブ済みの年度を編集できるかは未決（H-79 (b)・保留）だが、先行方針として、アーカイブ済みの年度にも編集を付けている（状態で塞がない。H-55 の先行方針に揃える）。ふさぐと決まったら、ここで isArchived を見て拒む。
 // 発表会・資料枠・チームには触れない（年度の数字は fiscal_years.year だけが持ち、他の表は id で結びつく）。
@@ -160,4 +176,31 @@ export async function updateFiscalYear(db: Db, actor: Actor, fiscalYearId: numbe
     if (hasCode(e, "P2002")) throw new YearError("duplicate_class");
     throw e;
   }
+}
+
+// クラスの削除（decisions.md 2026-12-18 の【変更】の行）。削除できるのは、そのクラスに属するチームが 1 つも無いときだけ・最後の 1 クラスは不可・先生だけ。
+// アーカイブ済みの年度のクラスも状態では塞がない（H-79 (b) が決まるまでの仮の形。編集と同じ扱い）。
+// 画面を開いたあとにチームが作られた場合は、teams.class_id の外部キー（ON DELETE RESTRICT）が削除を止める（P2003）ので、確認と削除の間の競合は DB が拒む。
+// 最後の 1 クラスの確認は、別の先生が同時に最後の 2 クラスを消す競合までは防がない（先生は少人数で、窓が狭いので直さない）。
+export async function deleteClass(db: ClassDb, actor: Actor, fiscalYearId: number, classId: number) {
+  assertTeacher(actor);
+  if (!isId(fiscalYearId) || !isId(classId)) throw new YearError("invalid_input");
+
+  // 年度の id も条件に入れ、別の年度のクラスの id が来ても消さない。
+  const target = await db.schoolClass.findFirst({
+    where: { id: classId, fiscalYearId },
+    select: { _count: { select: { teams: true } }, fiscalYear: { select: { _count: { select: { classes: true } } } } },
+  });
+  if (!target) throw new YearError("class_not_found");
+  if (target._count.teams > 0) throw new YearError("class_has_teams");
+  if (target.fiscalYear._count.classes <= 1) throw new YearError("last_class");
+
+  try {
+    await db.schoolClass.delete({ where: { id: classId } });
+  } catch (e) {
+    if (hasCode(e, "P2003")) throw new YearError("class_has_teams");
+    if (hasCode(e, "P2025")) throw new YearError("class_not_found");
+    throw e;
+  }
+  return { id: classId };
 }

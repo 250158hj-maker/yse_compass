@@ -29,12 +29,12 @@ export async function generateTimetablePdf(db: Db, actor: Actor, occasionId: num
   });
   const teamById = new Map(teams.map((t) => [t.id, t]));
 
-  // 日ごとの位置（発表順の付いた発表を並べた何番目か）と、その日の休憩の差し込み位置。休憩は、その日の「何番目のあと」の位置の前に入る。
-  const itemOf = (row: (typeof timetable.rows)[number], position: number | null): TimetablePdfItem => {
+  // 「順」の番号は、SC-07 と同じく、発表順の数字そのまま（抜けがあっても、数え直さない）。
+  const itemOf = (row: (typeof timetable.rows)[number]): TimetablePdfItem => {
     const team = teamById.get(row.teamId)!;
     return {
       kind: "team",
-      position,
+      position: row.displayOrder,
       teamName: row.teamName,
       workTitle: team.work?.title ?? null,
       memberNames: team.members.map((m) => m.user?.name ?? m.name),
@@ -43,18 +43,15 @@ export async function generateTimetablePdf(db: Db, actor: Actor, occasionId: num
     };
   };
 
-  let position = 0;
   const days: TimetablePdfDay[] = timetable.days.map((day) => {
     const rows = timetable.rows.filter((r) => r.dayId === day.id);
     const items: TimetablePdfItem[] = [];
+    // 休憩は、その日の発表順の付いた発表を並べた何番目のあとかで入る（発表順の数字ではない：timetable-schedule.ts の afterPosition）。
     let inDay = 0;
     for (const row of rows) {
       const ordered = row.displayOrder !== null;
-      if (ordered) {
-        inDay++;
-        position++;
-      }
-      items.push(itemOf(row, ordered ? position : null));
+      if (ordered) inDay++;
+      items.push(itemOf(row));
       const scheduled = ordered ? day.scheduledBreaks?.find((b) => b.afterPosition === inDay) : undefined;
       if (scheduled) items.push({ kind: "break", startTime: scheduled.startTime, endTime: scheduled.endTime });
     }
@@ -63,7 +60,7 @@ export async function generateTimetablePdf(db: Db, actor: Actor, occasionId: num
 
   const noDay = timetable.rows.filter((r) => r.dayId === null);
   if (noDay.length > 0) {
-    const items = noDay.map((r) => itemOf(r, null));
+    const items = noDay.map((r) => itemOf(r));
     if (days.length === 1) days[0].items.push(...items);
     else days.push({ date: null, label: "日は未定", items });
   }

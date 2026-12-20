@@ -58,7 +58,7 @@ export function Modal({
       window.removeEventListener("keydown", handleKeyDown);
       // 開いた要素が画面から消えた・押せなくなったときは、本文（main）へ戻す。閉じた直後に非同期で消える場合は、ここでは拾えない。
       if (opener && opener !== document.body) {
-        if (opener.isConnected && !opener.matches(":disabled") && opener.checkVisibility()) opener.focus();
+        if (opener.isConnected && !opener.matches(":disabled") && (opener.checkVisibility?.() ?? true)) opener.focus(); // Safari 17.4 より前には checkVisibility が無い
         else {
           const main = document.querySelector<HTMLElement>("main");
           if (main) {

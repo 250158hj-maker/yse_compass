@@ -57,7 +57,7 @@ export function TeamInfoForm({ team }: { team: Team }) {
           <FormField label="チーム名" htmlFor="team-name" required>
             <input id="team-name" className={fieldClassName} value={name} onChange={(e) => setName(e.target.value)} />
           </FormField>
-          <FormField label="作品名" htmlFor="work-title" hint="空にすると未入力に戻ります。">
+          <FormField label="作品名" htmlFor="work-title">
             <input id="work-title" className={fieldClassName} value={workTitle} onChange={(e) => setWorkTitle(e.target.value)} />
           </FormField>
         </div>
@@ -299,7 +299,7 @@ function AddMemberForm({ teamId }: { teamId: number }) {
         });
       }}
     >
-      <FormField label="メンバーを足す" htmlFor="new-member" hint="名簿の足し忘れを直すときに使います。削除と、他チームへの移動はできません。">
+      <FormField label="メンバーを足す" htmlFor="new-member" hint="足したメンバーは、削除もほかのチームへの移動もできません。">
         <div className="flex gap-2">
           <input id="new-member" ref={inputRef} className={fieldClassName} value={name} onChange={(e) => setName(e.target.value)} />
           <input type="email" aria-label="足すメンバーのメールアドレス" placeholder="メールアドレス（任意）" className={fieldClassName} value={email} onChange={(e) => setEmail(e.target.value)} />

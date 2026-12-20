@@ -60,7 +60,6 @@ export default async function AnnouncementDetailPage({ params }: { params: Promi
     <div className="mx-auto max-w-6xl">
       <Breadcrumbs items={[{ label: "ホーム", href: "/" }, { label: "発表会一覧", href: "/announcements" }, { label: title }]} />
       <PageHeader
-        eyebrow={`${occasion.fiscalYear.year}年度`}
         title={title}
         meta={
           <>

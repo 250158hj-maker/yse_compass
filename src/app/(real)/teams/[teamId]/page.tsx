@@ -49,7 +49,6 @@ export default async function TeamDetailPage({ params }: { params: Promise<{ tea
     <div className="mx-auto max-w-6xl">
       <Breadcrumbs items={[{ label: "ホーム", href: "/" }, { label: "チーム一覧", href: "/teams" }, { label: team.name }]} />
       <PageHeader
-        eyebrow={`${fiscalYear.year}年度`}
         title={team.work?.title ? `${team.name}(${team.work.title})` : team.name}
         meta={<Badge tone="slate">{team.class.name}</Badge>}
       />

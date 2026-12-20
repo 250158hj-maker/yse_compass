@@ -120,7 +120,7 @@ export default async function SubmissionsPage({
                 {matrix.slots.map((slot) => (
                   <th key={slot.id} className="px-4 py-3 font-medium">
                     {slot.slotType}
-                    <span className="ml-1 font-normal text-slate-400">{slot.isRequired ? "(必須)" : "(任意)"}</span>
+                    {!slot.isRequired && <span className="ml-1 font-normal text-slate-400">(任意)</span>}
                   </th>
                 ))}
               </tr>

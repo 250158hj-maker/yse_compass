@@ -67,13 +67,12 @@ export function SubmitCard({ teamId, slot }: { teamId: number; slot: SlotView })
           label="資料のリンク(Google Drive 等)"
           htmlFor={inputId}
           error={error ?? undefined}
-          hint="URLの形式のみ検証します。リンク先の閲覧権限は別途ご確認ください。"
+          hint="先生やほかの生徒が開ける共有設定にしてください。"
         >
           <input
             id={inputId}
             type="url"
             className={fieldClassName}
-            placeholder="https://docs.google.com/..."
             value={url}
             onChange={(e) => {
               setUrl(e.target.value);

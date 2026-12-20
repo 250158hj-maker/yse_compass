@@ -76,11 +76,7 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
                   <div className="min-w-0 flex-1">
                     <Badge>{team.class.name}</Badge>
                     <p className="mt-2 text-lg font-semibold text-slate-900">{team.name}</p>
-                    {team.work?.title ? (
-                      <p className="text-sm text-slate-500">{team.work.title}</p>
-                    ) : (
-                      <p className="text-sm text-slate-400">作品名は未設定</p>
-                    )}
+                    {team.work?.title && <p className="text-sm text-slate-500">{team.work.title}</p>}
                     <ul className="mt-3 flex flex-wrap gap-1.5">
                       {team.members.map((m) => (
                         <li key={m.id} className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">

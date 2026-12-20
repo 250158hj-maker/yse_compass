@@ -38,7 +38,7 @@ export function OccasionDateForm({ occasionId, initial }: { occasionId: number; 
 
   return (
     <div>
-      <FormField label="開催日" htmlFor="occasion-date" hint="空にすると、未定になります。">
+      <FormField label="開催日" htmlFor="occasion-date">
         <input
           id="occasion-date"
           type="date"

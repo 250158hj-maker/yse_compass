@@ -70,12 +70,10 @@ export function RosterClient({ teachers, candidates }: { teachers: Teacher[]; ca
                 <span className="text-xs text-slate-400">{user.email}</span>
                 {user.isSelf && <Badge tone="brand">あなた</Badge>}
               </div>
-              {user.canUnregister ? (
+              {user.canUnregister && (
                 <Button variant="secondary" disabled={pending} onClick={() => setRemoving(user)}>
                   解除
                 </Button>
-              ) : (
-                user.isSelf && <p className="text-xs text-slate-400">自分自身は解除できません</p>
               )}
             </Card>
           ))}

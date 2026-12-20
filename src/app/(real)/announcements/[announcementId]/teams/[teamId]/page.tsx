@@ -89,7 +89,6 @@ export default async function PresentationDetailPage({ params }: { params: Promi
   const header = (workTitle: string | null, actions?: ReactNode) => (
     <PageHeader
       actions={actions}
-      eyebrow={title}
       title={workTitle ? `${team.name}(${workTitle})` : team.name}
       meta={
         <>

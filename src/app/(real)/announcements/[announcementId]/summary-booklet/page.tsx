@@ -46,7 +46,7 @@ export default async function SummaryBookletPage({ params }: { params: Promise<{
           { label: "概要集生成" },
         ]}
       />
-      <PageHeader eyebrow={title} title="概要集生成" meta={<PhaseBadge phase={occasion.kind as AnnouncementPhase} />} />
+      <PageHeader title="概要集生成" meta={<PhaseBadge phase={occasion.kind as AnnouncementPhase} />} />
 
       {plan ? (
         <BookletGenerator occasionId={occasion.id} plan={plan} />

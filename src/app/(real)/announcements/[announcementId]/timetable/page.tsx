@@ -56,7 +56,6 @@ export default async function TimetablePage({ params }: { params: Promise<{ anno
         ]}
       />
       <PageHeader
-        eyebrow={title}
         title="タイムテーブル"
         meta={<PhaseBadge phase={occasion.kind as AnnouncementPhase} />}
         actions={

@@ -8,7 +8,6 @@ import { InlineNotice } from "@/components/ui/InlineNotice";
 import { saveSummaryAction } from "@/lib/actions/submissions";
 import { ACCEPTED_IMAGE_FORMATS, MAX_IMAGE_INPUT_BYTES, MAX_SUMMARY_IMAGES } from "@/lib/summary-image-rules";
 import {
-  EXTRA_HEADING_HINT,
   SUMMARY_FIELDS,
   extraBodyLabel,
   extraHeadingLabel,
@@ -306,7 +305,7 @@ export function SummaryForm({
           <div key="extras" className="flex flex-col">
             {extras.map((x, i) => (
               <Card key={x.key} className="mb-4">
-                <FormField label={extraHeadingLabel(i + 1)} htmlFor={`extra-heading-${x.key}`} hint={EXTRA_HEADING_HINT}>
+                <FormField label={extraHeadingLabel(i + 1)} htmlFor={`extra-heading-${x.key}`}>
                   <input
                     id={`extra-heading-${x.key}`}
                     className={fieldClassName}

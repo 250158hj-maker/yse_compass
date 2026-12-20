@@ -80,9 +80,9 @@ export default async function AnnouncementsPage() {
               <p className="mt-3 text-lg font-semibold text-slate-900">{o.kind}発表会</p>
               <dl className="mt-3 space-y-1.5 text-sm text-slate-500">
                 <div className="flex items-center gap-2">
-                  <dt className="flex items-center gap-1.5 text-slate-400">
+                  <dt>
                     <CalendarIcon />
-                    開催日
+                    <span className="sr-only">開催日</span>
                   </dt>
                   <dd>{o.eventDate ? formatOccasionDate(o.eventDate) : "未定"}</dd>
                 </div>

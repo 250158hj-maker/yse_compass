@@ -42,7 +42,7 @@ export default async function OccasionEditPage({ params }: { params: Promise<{ a
       ]}
     />
   );
-  const header = <PageHeader eyebrow="発表会編集" title={title} meta={<PhaseBadge phase={occasion.kind as AnnouncementPhase} />} />;
+  const header = <PageHeader title={`${title}の編集`} meta={<PhaseBadge phase={occasion.kind as AnnouncementPhase} />} />;
 
   let slots;
   try {

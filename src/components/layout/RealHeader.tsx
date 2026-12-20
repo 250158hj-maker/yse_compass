@@ -162,7 +162,6 @@ export function RealHeader({
               className="flex max-w-60 items-center gap-1 rounded-md px-2 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-60"
             >
               <span className="min-w-0 truncate">{userName}</span>
-              <span className="shrink-0 text-xs text-slate-400">({roleLabel})</span>
               <span aria-hidden="true">▾</span>
             </button>
             {openMenu === "account" && (

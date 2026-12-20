@@ -78,7 +78,7 @@ export function StartYearForm({
           4 つの発表会（企画・設計・試作・最終）と、定番の資料枠（概要・プレゼン資料）を一括で作ります。チームは作りません。
         </InlineNotice>
         <div className="mt-4 max-w-xs">
-          <FormField label="年度" htmlFor="start-year" required hint="西暦 4 桁（例：2027）">
+          <FormField label="年度（西暦）" htmlFor="start-year" required>
             <input
               id="start-year"
               type="number"
@@ -96,9 +96,7 @@ export function StartYearForm({
           <legend className="mb-1 text-sm font-medium text-slate-700">
             クラス<span className="ml-1 text-rose-600">*</span>
           </legend>
-          <p className="mb-2 text-xs text-slate-400">
-            {previousYear !== null ? `${previousYear}年度のクラスを初期値にしています。追加・削除・編集できます。` : "前の年度がないので、クラス名を入れてください。"}
-          </p>
+          {previousYear !== null && <p className="mb-2 text-xs text-slate-400">{previousYear}年度のクラス名が入っています。</p>}
           <div className="space-y-2">
             {rows.map((r, i) => (
               <div key={r.key} className="flex items-center gap-2">

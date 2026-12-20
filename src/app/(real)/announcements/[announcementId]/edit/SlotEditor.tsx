@@ -63,7 +63,7 @@ export function SlotEditor({ occasionId, slot, onAdded }: { occasionId: number; 
 
   return (
     <Card className="mb-3">
-      <FormField label="種類" htmlFor={`${idPrefix}-type`} hint="例：プレゼン資料">
+      <FormField label="種類" htmlFor={`${idPrefix}-type`}>
         <input
           id={`${idPrefix}-type`}
           className={fieldClassName}
@@ -85,7 +85,7 @@ export function SlotEditor({ occasionId, slot, onAdded }: { occasionId: number; 
         />
         必須
       </label>
-      <FormField label="締切（日本時間）" htmlFor={`${idPrefix}-deadline`} hint="空にすると、締切なしになります。">
+      <FormField label="締切（日本時間）" htmlFor={`${idPrefix}-deadline`}>
         <input
           id={`${idPrefix}-deadline`}
           type="datetime-local"
@@ -97,7 +97,7 @@ export function SlotEditor({ occasionId, slot, onAdded }: { occasionId: number; 
           }}
         />
       </FormField>
-      <FormField label="テンプレートのリンク" htmlFor={`${idPrefix}-template`} hint="https:// で始まるリンク。空にすると、なしになります。">
+      <FormField label="テンプレートのリンク" htmlFor={`${idPrefix}-template`}>
         <input
           id={`${idPrefix}-template`}
           className={fieldClassName}

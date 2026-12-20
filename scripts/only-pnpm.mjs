@@ -26,8 +26,10 @@ if (detected !== "pnpm") {
 
   npm / yarn / bun で install すると pnpm-lock.yaml と競合する
   ロックファイルが生成されます。
-  pnpm が入っていない場合は corepack で用意できます:
+  pnpm が入っていない場合は corepack で用意できます（Node 26 には corepack が
+  付いてこないので、先に入れます）:
 
+    npm install -g corepack
     corepack enable
 
   Node と pnpm のバージョンは .nvmrc と package.json の packageManager で

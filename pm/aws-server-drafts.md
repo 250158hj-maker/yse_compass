@@ -196,7 +196,7 @@ cd /tmp && f=$(ls ~/yse-backups/*.dump | tail -1) && o=$(sudo -u postgres psql -
   - **画面なしで確かめる**（#361 のレビューの案。2026-11-28 に開発 PC で、2 ファイル 22 件が通った）：アプリのディレクトリで `pnpm exec vitest run src/lib/data/summary-image.test.ts src/lib/pdf/summary-booklet.test.ts`。どちらも DB を使わない。`demo-server.md` ステップ 5 の `pnpm install --frozen-lockfile` のあとで流す（`NODE_ENV=production` や `--prod` を付けない。`vitest` が devDependencies にあるため。取り込みのテストが読む生成済みの Prisma クライアントも、同じ `pnpm install` の `postinstall`〔`prisma generate`〕で作られる）。JPEG・PNG の取り込み（長辺 1200px の JPEG にする）と、画像を載せた概要集の PDF を組むところまで見る。読み込めるかだけなら `node -e "require('sharp')({create:{width:8,height:8,channels:3,background:'#336699'}}).jpeg().toBuffer().then(b=>console.log('ok',b.length))"`（`ok` が出れば読み込める。取り込みの規則までは見ない）
   - **通ったと言える基準**：上のテストが全部通る。ただし `summary-booklet.test.ts` の「20 チーム分の最悪ケース」は、3 秒以内という時間の判定を持つ（`../docs/decisions.md` 2026-11-06 の生成系の行）。**時間の判定だけが落ちたときは、sharp の失敗とは別に扱い**、テストが出す `20 チーム分：…ms・… ページ` を 6-7 に記録する（AWS 上の生成時間の実測になる：`../docs/findings.md` F-23 の続き）。画面で試せる日は、保存が `invalid_image` にならず、保存した画像が JPEG として読め、PDF に画像が載る（空の枠でない）こと。上げる画像は JPEG か PNG にする（HEIC は受けないので、`invalid_image` が sharp の失敗と見分けられない）
   - **版**：F-17 の「WSL2・Alpine・Debian 12 で通った」は sharp 0.34.5 での記録。アプリが直接使うのは 0.35.5（`package.json`）。記録には版を書く
-- [ ] §3 の systemd を入れる（パスとユーザー名を実際の値へ。`which node` の結果を `ExecStart` に。nvm なら `/home/<ユーザー>/.nvm/versions/node/v24.x.x/bin/node` の形）。入れたら `sudo systemd-analyze verify /etc/systemd/system/yse-compass.service` で書き方を見る（2026-11-28 にコンテナで試すと、`/usr/bin/node` のままでは「not executable」で止まり、実在のパスに直すと通った）。`postgresql` と `nginx` も有効か見る
+- [ ] §3 の systemd を入れる（パスとユーザー名を実際の値へ。`which node` の結果を `ExecStart` に。nvm なら `/home/<ユーザー>/.nvm/versions/node/v26.x.x/bin/node` の形）。入れたら `sudo systemd-analyze verify /etc/systemd/system/yse-compass.service` で書き方を見る（2026-11-28 にコンテナで試すと、`/usr/bin/node` のままでは「not executable」で止まり、実在のパスに直すと通った）。`postgresql` と `nginx` も有効か見る
 - [ ] **EC2 を 1 回止めて起動し、手を入れずに `/api/health/db` が `{"status":"ok"}` を返すまでの時間を測る**（H-77 の決定行の根拠に添える：#157 の返事）
 
 ### 6-5. 通し（遅くとも 12/11）
@@ -217,6 +217,70 @@ cd /tmp && f=$(ls ~/yse-backups/*.dump | tail -1) && o=$(sudo -u postgres psql -
 - [ ] 測ったもの（ビルドのメモリと時間・起動から使えるまでの時間・サインインの結果・概要の画像の取り込みと概要集の PDF の結果〔通った・通らなかったと、その理由・sharp の版〕・概要集の生成時間〔20 チーム分のテストの ms〕）を `../docs/findings.md` に記録する（docs の変更は `origin/main` から切ったブランチで：`AGENTS.md` 禁則8）
 - [ ] H-77 ①〜④（と P-6 ③④）の決定行の PR を出す（承認にリーダーを含める：#157 の返事）。§1 の 2026-11-30 の合意 ①〜⑥ も、この PR に入れる
 - [ ] この §6 と `demo-server.md` を、実際に通した手順に直す（または、AWS の手順書を別に起こす）
+
+## 7. Node.js の入れ替え（Issue #459）の手順と戻し方（案）
+
+> **位置づけ**：デモ環境（AWS）の Node.js を 24 から 26 に上げるときの手順と、戻し方。**戻し方を先に決める**ため、入れ替えの前に書く（#459 の「やること」の 1 つ目）。**この節は案で、2026-12-18 に実機で 1 回通した（`../docs/findings.md` F-36）。** 実機では、動いているコミットを動かさず、Node.js だけを替える形にした（7-2 の 2 の、コミットを進める手順は使っていない）。戻し方 B・C は、実機では試していない。
+> **前提**：#459 の依存のとおり、2026-12-18 の試作版発表会が終わっていること。`.nvmrc` を `26` にする PR（#475）が `main` に入っていること（入る前に実機だけ上げると、リポジトリと実機の版が食い違う）。入れ替えは、サーバーが動いている時間のうち、使われない時間に行う（時刻はここに書かない：§1 の合意 ②）。
+
+### 7-0. 読むだけで確かめる（何も変えない）
+
+実機の現状を、先に読む。ここで分かったことで、7-2 以降の置き換えが要る箇所が決まる。
+
+- [ ] `node -v` と `which node`。**Node.js を何で入れたか**（nvm か、公式のバイナリか）。§3 の unit の例は nvm の実パスだが、実機がそうかは、ここで確かめる
+- [ ] `systemctl cat yse-compass` の `ExecStart` と `WorkingDirectory`。unit に書いた node の実パス
+- [ ] pnpm の入れ方：`command -v pnpm && pnpm -v`、`command -v corepack`。**Node.js 25 から Corepack が同梱されない**ので、26 に上げたあとに `pnpm` が使えるか。`package.json` の `packageManager` の版と、実機の版が同じか
+- [ ] アプリのディレクトリで `git status --short` と `git rev-parse --short HEAD`。`origin/main` から外れた変更が無いか（戻すときの目印にもなる）
+- [ ] `df -h /` と `free -m`。**ビルドは 2GB で余裕が小さい**ので、アプリを止めてから行う（`../docs/findings.md` F-31）。ディスクは、旧ビルドの退避（7-1）の分が空いているか
+- [ ] `sudo -n -u postgres true`（§4 の前提）。`ls -l ~/yse-backups`
+- [ ] `ldconfig -p | grep libatomic`（Node.js の公式のバイナリは `libatomic1` を使う。最小の Ubuntu 26.04 には無く、起動しなかった例が #459 にある。実機は 24 が動いているので入っている見込み）
+
+### 7-1. 戻し先を先に作る
+
+- [ ] §4 のスクリプトで、DB の控えを取る（`sudo` を付けずに実行する。控えができて、読めることを確かめてから次へ）
+- [ ] 旧ビルドを退避する：**先に `~/yse-prev-next` が無いことを見る**（あると `cp -a` が入れ子にする。前回の退避が残っていれば、名前を変えてから）。そのうえで、アプリのディレクトリで `cp -a .next ~/yse-prev-next`（空きは 7-0 で確かめた分）。**あわせて、いまのコミット（7-0 で控えた値）と、unit の `ExecStart` の行を、サーバーの外の手元のメモに写す**
+- [ ] **旧 Node.js（24）を残す。`nvm uninstall 24…` や、`/usr/local` の旧バイナリの削除をしない。** 戻し方の「ExecStart を旧パスへ戻す」が、これに頼る
+- [ ] **戻す期限を、サーバーの外のメモに書く。** 戻し方に要る時間を見積もる：A は止める→退避を戻す→起動の数手、B はそれに `ExecStart` と `daemon-reload` が加わる、C は `pnpm install` とビルドのやり直し（F-31 のビルドは約 40 秒）。**どれも実機で測っていないので、余裕を多めに置く。** サーバーが動いている時間の終わりから、最も長い C の分を引いた時刻を「この時刻までに 7-3 が通らなければ戻す」とし、時刻はメモにだけ書く（公開の場所には書かない）
+- [ ] **ビルドのメモリが足りなかったときの選択肢を、入れ替えの前に決める**：(a) スワップを足す　(b) 別の場所（開発 PC など、同じ Node.js の版）でビルドして `.next` を運ぶ。インスタンスを 4GB にするのは、AWS を貸してくださる先生の領域で、費用も増えるので、ここでは選ばない
+
+### 7-2. 入れ替える
+
+1. [ ] **アプリを止める**：`sudo systemctl stop yse-compass`（ビルドのメモリのため）
+2. [ ] サーバーのリポジトリは、**動いているコミット（7-0 で控えた値）に、#475 の変更だけを足した形**にする。戻し方 A・B はコミットを戻さないので、ほかの変更が入った先頭へ進めると、旧ビルドと新しい `node_modules` の組み合わせになる。`origin/main` の先頭が「動いているコミット＋#475 だけ」ならそのまま `git pull`（更新の順は `demo-server.md` の「更新して起動し直すとき」）。違うときは、動いているコミットから切ったブランチに、#475 のコミットだけを `git cherry-pick` する
+3. [ ] Node.js 26 を、旧版を残したまま並べて入れる。nvm なら `nvm install 26`（`.nvmrc` が `26` なので、アプリのディレクトリでは `nvm install`）。**入れた版を控える**（手元で nvm が最新の LTS として示した版は 26.15.1。実機でも同じ版になるとは限らない）
+4. [ ] pnpm を使えるようにする。Corepack が無いときは、`npm install -g pnpm@<package.json の packageManager の版>`。**Corepack の手当て全体は #459 の別の項目で決める。ここでは、実機で動いた方法を記録する**
+5. [ ] `pnpm install --frozen-lockfile`（`postinstall` で `prisma generate` が走る）。続けて `pnpm exec prisma migrate status`：入れ替えだけなら、未適用は無いはず。**未適用が並んだら、`migrate deploy` はせず、入れ替えを止めて切り分ける**（適用すると、戻し方 B・C では DB が戻らない。マイグレーションを含むコミットとは別の日に分ける）
+6. [ ] `pnpm build`。**時間と、メモリの余裕（`free -m`）を控える**（F-31 の 40 秒・余裕約 360MB と並べる）。失敗したら、7-4 の A で戻す。メモリ不足が原因なら、7-1 で決めた選択肢（スワップ・別の場所でのビルド）に進む
+7. [ ] unit の `ExecStart` の node のパスを、26 の実パスに直す（`which node` が、そのシェルでどの版を指すかを見てから）。`sudo systemd-analyze verify /etc/systemd/system/yse-compass.service` で書き方を見て、`sudo systemctl daemon-reload`
+8. [ ] `sudo systemctl start yse-compass`
+
+### 7-3. 確かめる
+
+- [ ] `systemctl is-active docker yse-compass nginx`（DB を直接入れた形なら `postgresql@16-main` も）
+- [ ] `curl -s http://127.0.0.1:3000/api/health/db` が `{"status":"ok"}`
+- [ ] **動いているプロセスが 26 か**：`systemctl show -p MainPID --value yse-compass` の PID に対し `readlink /proc/<PID>/exe` が 26 のパスを指す（`ExecStart` を直しただけでは、旧版のまま動いていないかを見分けられない）
+- [ ] `journalctl -u yse-compass` に、起動後のエラーが無い
+- [ ] **サインインを通した画面**：先生のアカウントで、ログイン画面のボタンからサインインし、年度の画面とタイムテーブルが開く（完了の条件）
+- [ ] 概要の画像の取り込み（sharp）と概要集の PDF：**実機では、テストが動かない**（ユーザーに、テスト用の DB を作る権限が無い）。代わりに、`node -e "require('sharp')"` で読み込みと JPEG の生成を確かめ、概要集の PDF を画面から開く（F-36）。sharp の版を記録に書く
+- [ ] 外から：`curl -sI https://<名前>/api/health/db`（名前はここに書かない）
+- [ ] 余裕があれば、**OS を 1 回再起動して**（EC2 の停止・起動ではない）、手を入れずに立ち上がるか（unit の変更が再起動のあとも効くか）
+
+### 7-4. 戻し方
+
+**判断の目印**：7-3 の確認のどれかが通らず、原因が、7-1 で決めた期限までに分からない。通常の使い方で、起動後にエラーが続く。
+
+- **A．入れ替えの途中で止まった（ビルドが失敗・`ExecStart` を直す前）**：unit は旧パスのままなので、`sudo systemctl start yse-compass` で旧版のまま動く。ただし、`.next` はビルドの途中で壊れている可能性があるので、`rm -rf .next && cp -a ~/yse-prev-next .next` で退避したものに戻してから起動する
+- **B．26 で起動したが、動かない**：①`sudo systemctl stop yse-compass` →②unit の `ExecStart` を、7-1 で写した旧パス（24）に戻す →③`.next` を退避したものに戻す →④`sudo systemctl daemon-reload && sudo systemctl start yse-compass` →⑤7-3 の確認をやり直す
+- **C．B でも動かない**（`node_modules` が 26 で入れ直されたことが効く場合）：旧 Node.js（24）のシェルで、7-1 で控えたコミットに `git checkout` し、`pnpm install --frozen-lockfile` と `pnpm build` をやり直す（アプリは止めたまま）。**B と C のどこまで要るかは、実機で試していない。N-API の部品（sharp など）は Node.js の版をまたいで動く見込みだが、確かめていない**
+- **D．データが壊れた疑い**：入れ替えは DB の中身を変えないので、起きにくい。起きたら、7-1 の控えから §4 の戻しの手順で別の DB に戻して比べる。**そのまま本番の DB に上書きしない**
+- 戻したら、`/api/health/db` と、サインインを通した画面を、7-3 のとおり確かめる。戻したことと、止まった手順の番号・症状を、7-5 のとおり `../docs/findings.md` に記録する（実機の弱点にあたる内容は、直すまで書かない）
+
+### 7-5. 終わったら
+
+- [ ] 控え：入れた Node.js の版・pnpm の入れ方と版・ビルドの時間とメモリの余裕・止まっていた時間（長さだけ。時刻は書かない）・戻したか否か
+- [ ] 結果を `../docs/findings.md` に記録する（docs の変更は `origin/main` から切ったブランチで：`AGENTS.md` 禁則8）。実機の弱点にあたる内容は、直すまで書かない（#157 の約束。2026-12-07 の前例）
+- [ ] 7-1 で退避した `~/yse-prev-next` と、旧 Node.js（24）を、いつ消すかを決める。**数日は残す**（消すのは、Node.js 26 で通常の使い方を一通り確かめたあと）
+- [ ] #459 のチェックを付ける（デモ環境の入れ替え）。3 人の PC の切り替えと、Corepack の手当て・文書の修正は、別の項目
 
 ## 関連
 

@@ -134,7 +134,7 @@ describeDb("listTeamOccasionStatuses（SC-14 の縦断ビュー：先生と自�
       for (const actor of [s.b.actor, s.strangerActor]) {
         const result = await listTeamOccasionStatuses(db, actor, s.a.teamId);
         expect(result.team).toEqual({ id: s.a.teamId, name: "A9976" });
-        expect(result.occasions).toEqual([{ id: planning.id, kind: "企画", eventDate: null, isPublished: true, submissions: null }]);
+        expect(result.occasions).toEqual([{ id: planning.id, kind: "企画", eventDays: [{ id: expect.any(Number), eventDate: null }], isPublished: true, submissions: null }]);
         expect(JSON.stringify(result)).not.toContain("secret");
       }
       // 自チームの生徒には、公開前の発表会も含めて 4 つ返す。

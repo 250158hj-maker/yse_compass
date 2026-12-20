@@ -10,7 +10,7 @@ import { requireSessionUser } from "@/lib/auth/session";
 import { getOccasion } from "@/lib/data/occasions";
 import { listOccasionPresentations } from "@/lib/data/presentation-list";
 import { listMaterialSlots } from "@/lib/data/slots";
-import { formatDateTime, formatOccasionDate } from "@/lib/format";
+import { formatDateTime, formatOccasionDates } from "@/lib/format";
 import { parseId } from "@/lib/ids";
 import { prisma } from "@/lib/prisma";
 import type { AnnouncementPhase } from "@/lib/types";
@@ -65,7 +65,7 @@ export default async function AnnouncementDetailPage({ params }: { params: Promi
         meta={
           <>
             <PhaseBadge phase={occasion.kind as AnnouncementPhase} />
-            <span>開催日 {occasion.eventDate ? formatOccasionDate(occasion.eventDate) : "未定"}</span>
+            <span>開催日 {formatOccasionDates(occasion.eventDays)}</span>
             <Badge tone={occasion.isPublished ? "emerald" : "slate"}>{occasion.isPublished ? "公開中" : "非公開"}</Badge>
           </>
         }

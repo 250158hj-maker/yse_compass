@@ -126,7 +126,8 @@ export async function setupFiscalYear(db: Db, actor: Actor, input: SetupYearInpu
         year: input.year,
         classes: { create: classNames.map((name) => ({ name })) },
         eventOccasions: {
-          create: EVENT_KINDS.map((kind) => ({ kind, materialSlots: { create: STANDARD_SLOTS.map((s) => ({ ...s })) } })),
+          // 発表会は日を 1 つ以上持つので、日付が空の日を 1 つ作る（decisions.md 2026-12-20）。
+          create: EVENT_KINDS.map((kind) => ({ kind, eventDays: { create: {} }, materialSlots: { create: STANDARD_SLOTS.map((s) => ({ ...s })) } })),
         },
       },
       select: { id: true, year: true },

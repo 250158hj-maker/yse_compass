@@ -10,7 +10,7 @@ import type { Actor } from "@/lib/data/years";
 // SC-05 の「名称」は実装しない：event_occasions に名称の列が無い（禁則1）。
 // 認可の一次防衛線はここに置く（画面や Server Action が先に弾いても、ここでも必ず確かめる）。
 
-type Db = Pick<PrismaClient, "materialSlot" | "eventOccasion">;
+type Db = Pick<PrismaClient, "materialSlot" | "eventOccasion" | "eventDay">;
 
 export type SlotErrorCode =
   | "forbidden"
@@ -144,7 +144,9 @@ export async function deleteMaterialSlot(db: Db, actor: Actor, slotId: number) {
   }
 }
 
-// 日程（開催日）の編集。event_date は日付だけを持つ（タイムゾーンを持たない）ので、"YYYY-MM-DD" の文字列で受ける。null で未設定に戻す。
+// 日程（開催日）の編集。event_days.event_date は日付だけを持つ（タイムゾーンを持たない）ので、"YYYY-MM-DD" の文字列で受ける。null で未設定に戻す。
+// 発表会は日を 1 つ以上持つ（decisions.md 2026-12-20）。この入口は、SC-05 の入力欄が 1 つのあいだ使うもので、発表会に 1 つだけある日の日付を直す。
+// 日の追加・日付の変更・削除は、別の入口にする（日が 2 つ以上のときの、同じ日付と日の並びの検査もそこで行う）。
 export async function updateOccasionDate(db: Db, actor: Actor, occasionId: number, eventDate: string | null) {
   assertTeacher(actor);
   if (!isId(occasionId)) throw new SlotError("invalid_input");
@@ -156,12 +158,9 @@ export async function updateOccasionDate(db: Db, actor: Actor, occasionId: numbe
     // 2026-02-30 のような実在しない日付は、Date が繰り上げるので、書き戻して一致を確かめる。
     if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== eventDate) throw new SlotError("invalid_input");
   }
-  try {
-    return await db.eventOccasion.update({ where: { id: occasionId }, data: { eventDate: date }, select: { id: true, kind: true, eventDate: true } });
-  } catch (e) {
-    if (hasCode(e, "P2025")) throw new SlotError("occasion_not_found");
-    throw e;
-  }
+  const { count } = await db.eventDay.updateMany({ where: { eventOccasionId: occasionId }, data: { eventDate: date } });
+  if (count === 0) throw new SlotError("occasion_not_found");
+  return { id: occasionId, eventDate: date };
 }
 
 // 発表会の公開・公開解除（requirements.md §3-3「発表会単位の一括公開」・04-screen.md SC-04【T 追加】）。先生の明示操作だけで切り替える（自動遷移を持たない：requirements.md §3 の状態遷移）。

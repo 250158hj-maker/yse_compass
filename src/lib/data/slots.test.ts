@@ -9,7 +9,7 @@ import { describeDb } from "@/test/describe-db";
 // DB を使うテスト。流儀は years.test.ts と同じ（各テストはトランザクションの中で動かし、最後に取り消す）。
 // DB が失敗すると PostgreSQL はそのトランザクションを中止するので、DB のエラーを期待する検証は各テストの最後に置く。
 
-type Db = Parameters<typeof addMaterialSlot>[0] & Parameters<typeof setupFiscalYear>[0] & Pick<PrismaClient, "submission" | "schoolClass" | "team" | "teamMember" | "user" | "$transaction">;
+type Db = Parameters<typeof addMaterialSlot>[0] & Parameters<typeof setupFiscalYear>[0] & Pick<PrismaClient, "submission" | "schoolClass" | "team" | "teamMember" | "user" | "eventDay" | "$transaction">;
 
 class Rollback extends Error {}
 
@@ -241,8 +241,10 @@ describeDb("updateOccasionDate（SC-05：日程）", () => {
   it("開催日を設定し、null で未設定に戻せる", async () => {
     await inTransaction(async (db) => {
       const { occasionId } = await setup(db, 9731);
-      expect(await updateOccasionDate(db, teacher, occasionId, "2026-12-18")).toMatchObject({ id: occasionId, kind: "企画", eventDate: new Date("2026-12-18T00:00:00Z") });
+      expect(await updateOccasionDate(db, teacher, occasionId, "2026-12-18")).toMatchObject({ id: occasionId, eventDate: new Date("2026-12-18T00:00:00Z") });
+      expect((await db.eventDay.findMany({ where: { eventOccasionId: occasionId } })).map((d) => d.eventDate)).toEqual([new Date("2026-12-18T00:00:00Z")]);
       expect(await updateOccasionDate(db, teacher, occasionId, null)).toMatchObject({ eventDate: null });
+      expect((await db.eventDay.findMany({ where: { eventOccasionId: occasionId } })).map((d) => d.eventDate)).toEqual([null]);
     });
   });
 
@@ -261,7 +263,7 @@ describeDb("updateOccasionDate（SC-05：日程）", () => {
     await inTransaction(async (db) => {
       const { occasionId } = await setup(db, 9733);
       await expectError(updateOccasionDate(db, student, occasionId, "2026-12-18"), "forbidden");
-      expect((await db.eventOccasion.findUniqueOrThrow({ where: { id: occasionId } })).eventDate).toBeNull();
+      expect((await db.eventDay.findFirstOrThrow({ where: { eventOccasionId: occasionId } })).eventDate).toBeNull();
       await expectError(updateOccasionDate(db, teacher, 2_147_483_647, "2026-12-18"), "occasion_not_found");
     });
   });

@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import { EVENT_DAYS_SELECT } from "@/lib/data/event-days";
 import { isId } from "@/lib/ids";
 import { EVENT_KINDS, YearError, type Actor } from "@/lib/data/years";
 
@@ -24,7 +25,7 @@ export async function getCurrentYearOccasions(db: Db, actor: Actor) {
   const year = await db.fiscalYear.findFirst({
     where: { isArchived: false },
     orderBy: { year: "desc" },
-    select: { id: true, year: true, eventOccasions: { select: { id: true, kind: true, eventDate: true, isPublished: true } } },
+    select: { id: true, year: true, eventOccasions: { select: { id: true, kind: true, eventDays: EVENT_DAYS_SELECT, isPublished: true } } },
   });
   if (!year) return null;
   const order = (kind: string) => EVENT_KINDS.indexOf(kind as (typeof EVENT_KINDS)[number]);
@@ -40,6 +41,6 @@ export async function getOccasion(db: Db, actor: Actor, occasionId: number) {
   if (!isId(occasionId)) return null;
   return db.eventOccasion.findFirst({
     where: { id: occasionId, ...(actor.role === "teacher" ? {} : { fiscalYear: { isArchived: false } }) },
-    select: { id: true, kind: true, eventDate: true, isPublished: true, fiscalYear: { select: { id: true, year: true, isArchived: true } } },
+    select: { id: true, kind: true, eventDays: EVENT_DAYS_SELECT, isPublished: true, fiscalYear: { select: { id: true, year: true, isArchived: true } } },
   });
 }

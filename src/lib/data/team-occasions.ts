@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import { EVENT_DAYS_SELECT } from "@/lib/data/event-days";
 import { isId } from "@/lib/ids";
 import { SUMMARY_SLOT_TYPE } from "@/lib/data/slots";
 import { toMatrixCell, type MatrixCell, type RequiredMissingSummary } from "@/lib/data/submission-matrix";
@@ -22,7 +23,7 @@ export type TeamOccasionSlotStatus = { slotType: string; isRequired: boolean } &
 export type TeamOccasionStatus = {
   id: number;
   kind: string;
-  eventDate: Date | null;
+  eventDays: { id: number; eventDate: Date | null }[];
   isPublished: boolean;
   submissions: { slots: TeamOccasionSlotStatus[]; requiredMissing: RequiredMissingSummary } | null;
 };
@@ -44,7 +45,7 @@ export async function listTeamOccasionStatuses(db: Db, actor: Actor, teamId: num
     select: {
       id: true,
       kind: true,
-      eventDate: true,
+      eventDays: EVENT_DAYS_SELECT,
       isPublished: true,
       materialSlots: { orderBy: { id: "asc" }, select: { id: true, slotType: true, isRequired: true, deadline: true } },
     },
@@ -52,7 +53,7 @@ export async function listTeamOccasionStatuses(db: Db, actor: Actor, teamId: num
   const order = (kind: string) => EVENT_KINDS.indexOf(kind as (typeof EVENT_KINDS)[number]);
   const sorted = occasions.toSorted((a, b) => order(a.kind) - order(b.kind));
 
-  const base = (o: (typeof sorted)[number]) => ({ id: o.id, kind: o.kind, eventDate: o.eventDate, isPublished: o.isPublished });
+  const base = (o: (typeof sorted)[number]) => ({ id: o.id, kind: o.kind, eventDays: o.eventDays, isPublished: o.isPublished });
   if (!canSeeSubmissions) {
     return { team: { id: team.id, name: team.name }, occasions: sorted.map((o): TeamOccasionStatus => ({ ...base(o), submissions: null })) };
   }

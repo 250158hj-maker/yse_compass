@@ -14,7 +14,7 @@ import { listOwnSlots } from "@/lib/data/own-slots";
 import { getOwnTeam } from "@/lib/data/own-team";
 import { getSubmissionSummaries } from "@/lib/data/submission-summary";
 import { getTimetable } from "@/lib/data/timetable";
-import { formatDateTime, formatOccasionDate } from "@/lib/format";
+import { formatDateTime, formatOccasionDates } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 import { SUBMISSION_SUMMARY_HINT, submissionSummaryText } from "@/lib/submission-summary-text";
 import type { AnnouncementPhase } from "@/lib/types";
@@ -37,14 +37,14 @@ import { isValidUrl } from "@/lib/url";
 // 「いま発表中のチーム」を、読み込み直さなくても追えるようにする（方式はポーリング：decisions.md 2026-09-04）。間隔は SC-07 の暫定値と同じ。
 const POLL_INTERVAL_MS = 15_000;
 
-function OccasionCardHeader({ kind, eventDate }: { kind: string; eventDate: Date | null }) {
+function OccasionCardHeader({ kind, eventDays }: { kind: string; eventDays: { eventDate: Date | null }[] }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex items-center gap-3">
         <PhaseBadge phase={kind as AnnouncementPhase} />
         <span className="font-semibold text-slate-900">{kind}発表会</span>
       </div>
-      <span className="text-xs text-slate-500">開催日 {eventDate ? formatOccasionDate(eventDate) : "未定"}</span>
+      <span className="text-xs text-slate-500">開催日 {formatOccasionDates(eventDays)}</span>
     </div>
   );
 }
@@ -148,7 +148,7 @@ export default async function HomePage() {
                   const slots = await listOwnSlots(prisma, actor, own.team.id, o.id);
                   return (
                     <Card key={o.id}>
-                      <OccasionCardHeader kind={o.kind} eventDate={o.eventDate} />
+                      <OccasionCardHeader kind={o.kind} eventDays={o.eventDays} />
                       {slots.length === 0 ? (
                         <p className="mt-3 text-sm text-slate-500">この発表会には、提出する資料枠がありません。</p>
                       ) : (
@@ -211,7 +211,7 @@ export default async function HomePage() {
             <div className="flex flex-col gap-3">
               {current.occasions.map((o) => (
                 <Card key={o.id}>
-                  <OccasionCardHeader kind={o.kind} eventDate={o.eventDate} />
+                  <OccasionCardHeader kind={o.kind} eventDays={o.eventDays} />
                   <p className="mt-3 text-sm text-slate-700" title={SUBMISSION_SUMMARY_HINT}>
                     {submissionSummaryText(summaries?.find((s) => s.occasionId === o.id))}
                   </p>

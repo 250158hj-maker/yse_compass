@@ -7,7 +7,7 @@ import { EVENT_KINDS, setupFiscalYear, setYearArchived, type Actor } from "@/lib
 
 // DB を使うテスト。流儀は years.test.ts と同じ（各テストはトランザクションの中で動かし、最後に取り消す）。
 
-type Db = Parameters<typeof getCurrentYearOccasions>[0];
+type Db = Parameters<typeof getCurrentYearOccasions>[0] & Pick<PrismaClient, "eventDay">;
 
 class Rollback extends Error {}
 
@@ -41,12 +41,12 @@ describeDb("getCurrentYearOccasions（SC-03・H-54 の先行方針）", () => {
   it("当年度の 4 発表会を、企画→設計→試作→最終の順で返す", async () => {
     await inTransaction(async (db) => {
       const { id } = await setupFiscalYear(db, teacher, { year: 9501, classNames: ["IG21"] });
-      await db.eventOccasion.updateMany({ where: { fiscalYearId: id, kind: "企画" }, data: { eventDate: new Date("2026-12-01") } });
+      await db.eventDay.updateMany({ where: { eventOccasion: { fiscalYearId: id, kind: "企画" } }, data: { eventDate: new Date("2026-12-01") } });
       const result = await getCurrentYearOccasions(db, teacher);
       expect(result?.fiscalYear).toEqual({ id, year: 9501 });
       expect(result?.occasions.map((o) => o.kind)).toEqual([...EVENT_KINDS]);
-      expect(result?.occasions[0]).toMatchObject({ eventDate: new Date("2026-12-01"), isPublished: false });
-      expect(result?.occasions[1]).toMatchObject({ eventDate: null, isPublished: false });
+      expect(result?.occasions[0]).toMatchObject({ eventDays: [{ eventDate: new Date("2026-12-01") }], isPublished: false });
+      expect(result?.occasions[1]).toMatchObject({ eventDays: [{ eventDate: null }], isPublished: false });
     });
   });
 
@@ -122,7 +122,7 @@ describeDb("getOccasion（SC-04 の概要・H-60 の先行方針と同じ線引�
         expect(await getOccasion(db, actor, openOccasion.id)).toEqual({
           id: openOccasion.id,
           kind: "設計",
-          eventDate: null,
+          eventDays: [{ id: expect.any(Number), eventDate: null }],
           isPublished: false,
           fiscalYear: { id: openOccasion.fiscalYearId, year: 9511, isArchived: false },
         });

@@ -48,12 +48,14 @@ async function setup(db: Db, year: number, orders: (number | null)[]) {
   const klass = await db.schoolClass.findFirstOrThrow({ where: { fiscalYearId: yearId } });
   const occasion = await db.eventOccasion.findFirstOrThrow({ where: { fiscalYearId: yearId, kind: "企画" } });
   const other = await db.eventOccasion.findFirstOrThrow({ where: { fiscalYearId: yearId, kind: "設計" } });
+  // 発表順を設定した発表は、どれかの日に入る（presentations の CHECK）。年度セットアップが作った日を入れる。
+  const day = await db.eventDay.findFirstOrThrow({ where: { eventOccasionId: occasion.id } });
   const ps: { id: number; teamId: number }[] = [];
   const otherPs: { id: number }[] = [];
   for (const [i, displayOrder] of orders.entries()) {
     const team = await createTeam(db, teacher, { classId: klass.id, name: `チーム${i}`, members: [`メンバー${i}`] });
     // createTeam が発表を作る版でも、作らない版でも通るよう、あれば発表順を更新し、無ければ作る（#175 との組み合わせ）。
-    ps.push(await db.presentation.upsert({ where: { teamId_eventOccasionId: { teamId: team.id, eventOccasionId: occasion.id } }, create: { teamId: team.id, eventOccasionId: occasion.id, displayOrder }, update: { displayOrder }, select: { id: true, teamId: true } }));
+    ps.push(await db.presentation.upsert({ where: { teamId_eventOccasionId: { teamId: team.id, eventOccasionId: occasion.id } }, create: { teamId: team.id, eventOccasionId: occasion.id, displayOrder, dayId: displayOrder === null ? null : day.id }, update: { displayOrder, dayId: displayOrder === null ? null : day.id }, select: { id: true, teamId: true } }));
     otherPs.push(await db.presentation.upsert({ where: { teamId_eventOccasionId: { teamId: team.id, eventOccasionId: other.id } }, create: { teamId: team.id, eventOccasionId: other.id }, update: {}, select: { id: true } }));
   }
   return { yearId, occasionId: occasion.id, otherOccasionId: other.id, ps, otherPs };
@@ -65,6 +67,19 @@ async function orderOf(db: Db, ids: number[]) {
 }
 
 describeDb("setDisplayOrders（発表順の更新・SC-07/SC-08 共通の入口）", () => {
+  it("日が 1 つの発表会は、発表順を付けるときに、その日を入れる。未設定に戻しても、日は残る", async () => {
+    await inTransaction(async (db) => {
+      const { occasionId, ps } = await setup(db, 9921, [null, null]);
+      const day = await db.eventDay.findFirstOrThrow({ where: { eventOccasionId: occasionId } });
+      const dayIds = async () => (await db.presentation.findMany({ where: { id: { in: ps.map((p) => p.id) } }, orderBy: { id: "asc" }, select: { dayId: true } })).map((r) => r.dayId);
+      expect(await dayIds()).toEqual([null, null]);
+      await setDisplayOrders(db, teacher, occasionId, [{ presentationId: ps[0].id, displayOrder: 1 }]);
+      expect(await dayIds()).toEqual([day.id, null]);
+      await setDisplayOrders(db, teacher, occasionId, [{ presentationId: ps[0].id, displayOrder: null }]);
+      expect(await dayIds()).toEqual([day.id, null]);
+    });
+  });
+
   it("発表中が空のあいだは、全部の発表順を入れ替えられる。未設定に戻すこともできる", async () => {
     await inTransaction(async (db) => {
       const { occasionId, ps } = await setup(db, 9901, [1, 2, 3]);

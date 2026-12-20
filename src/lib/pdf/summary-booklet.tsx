@@ -40,7 +40,10 @@ export type BookletTeam = {
 // 表紙・はじめに・注意書きの日付と、先生が生成のたびに入れる文（保存しない）。
 export type BookletFront = {
   fiscalYear: number;
+  // 表紙・はじめに・目次の日付。開催日が 2 日以上あるときは、いちばん早い日（decisions.md 2026-12-20 の発表会の日とタイムテーブルの時刻の行 ⑤）。
   date: { year: number; month: number; day: number };
+  // 表紙のほかの日付（2 日以上あるときの、2 日目以降）。表紙にだけ並べて出す。
+  otherDates?: { year: number; month: number; day: number }[];
   departments: string[];
   // 空白だけなら、はじめにのページを作らない。
   preface: string;
@@ -156,7 +159,7 @@ function CoverPage({ front }: { front: BookletFront }) {
       <Text style={styles.coverTitle}>作品概要集</Text>
       {front.departments.length > 0 && <Text style={styles.coverDepartments}>{front.departments.join("\n")}</Text>}
       <View style={styles.coverFooter}>
-        <Text style={styles.coverDate}>{japaneseDate(front.date)}</Text>
+        <Text style={styles.coverDate}>{[front.date, ...(front.otherDates ?? [])].map(japaneseDate).join("、")}</Text>
         <Text style={styles.coverSchool}>{SCHOOL_NAME}</Text>
       </View>
     </Page>

@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button, type ButtonVariant } from "@/components/ui/Button";
 
@@ -23,21 +22,12 @@ export function ConfirmDialog({
   confirmLabel?: string;
   confirmVariant?: ButtonVariant;
 }) {
-  const buttonsRef = useRef<HTMLDivElement>(null);
-
-  // 開いたら「キャンセル」にフォーカスを移し（後ろの画面をキーで操作しないように）、閉じたら開く前の場所に戻す。
-  useEffect(() => {
-    if (!open) return;
-    const before = document.activeElement as HTMLElement | null;
-    buttonsRef.current?.querySelector("button")?.focus();
-    return () => before?.focus();
-  }, [open]);
-
   return (
     <Modal open={open} onClose={onClose} title={title}>
       <p className="mb-5 text-sm text-slate-600">{description}</p>
-      <div ref={buttonsRef} className="flex justify-end gap-2">
-        <Button variant="secondary" onClick={onClose}>
+      <div className="flex justify-end gap-2">
+        {/* 最初に当たるのは「キャンセル」。Enter で取り返しのつかない操作を誤って実行しないため。 */}
+        <Button variant="secondary" onClick={onClose} data-autofocus>
           キャンセル
         </Button>
         <Button

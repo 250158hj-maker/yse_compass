@@ -11,8 +11,8 @@ import { EditYearForm } from "./EditYearForm";
 import { useYearAction } from "./use-year-action";
 
 // 年度のアーカイブと解除は、先生の明示操作（時刻や条件による自動遷移は持たない）。確認のダイアログを経由する（ConfirmDialog の注記のとおり）。
-// 【編集】は、誤って登録した年度の数字・クラス名の訂正（削除は持たない）。
-export function YearRow({ id, year, isArchived, classes }: { id: number; year: number; isArchived: boolean; classes: { id: number; name: string }[] }) {
+// 【編集】は、誤って登録した年度の数字・クラス名の訂正と、チームの無いクラスの削除（年度の削除は持たない）。
+export function YearRow({ id, year, isArchived, classes }: { id: number; year: number; isArchived: boolean; classes: { id: number; name: string; teamCount: number }[] }) {
   const { run, pending, error } = useYearAction();
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(false);

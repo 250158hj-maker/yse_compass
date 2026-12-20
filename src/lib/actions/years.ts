@@ -3,7 +3,7 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { isId } from "@/lib/ids";
-import { YearError, setYearArchived, setupFiscalYear, updateFiscalYear, type Actor, type SetupYearInput, type UpdateYearInput, type YearErrorCode } from "@/lib/data/years";
+import { YearError, deleteClass, setYearArchived, setupFiscalYear, updateFiscalYear, type Actor, type SetupYearInput, type UpdateYearInput, type YearErrorCode } from "@/lib/data/years";
 
 // 対応: docs/requirements.md §3-1。規則と認可の本体は lib/data/years.ts にある（一次防衛線）。ここは、サインイン済みのロールを
 // 取り出して渡し、YearError を画面が扱える結果に直すだけの薄い層。
@@ -43,4 +43,8 @@ export async function updateYearAction(fiscalYearId: number, input: UpdateYearIn
     Array.isArray(input.classes) &&
     input.classes.every((c) => isObject(c) && typeof c.name === "string" && (c.id === undefined || isId(c.id)));
   return run(valid, (actor) => updateFiscalYear(prisma, actor, fiscalYearId, input));
+}
+
+export async function deleteClassAction(fiscalYearId: number, classId: number) {
+  return run(isId(fiscalYearId) && isId(classId), (actor) => deleteClass(prisma, actor, fiscalYearId, classId));
 }

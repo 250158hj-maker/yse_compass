@@ -15,10 +15,13 @@ import { useTimetableAction } from "./use-timetable-action";
 export function TeacherTimetable({
   occasionId,
   rows,
+  dayCount,
   currentPresentationId,
 }: {
   occasionId: number;
   rows: TimetableRowData[];
+  // 発表会が持つ日の数。2 つ以上のときは、日の無い発表に発表順を付けられないので、発表順が設定されている行だけを振り直す。
+  dayCount: number;
   currentPresentationId: number | null;
 }) {
   const { run, pending, error } = useTimetableAction();
@@ -42,6 +45,11 @@ export function TeacherTimetable({
   const isLocked = (r: TimetableRowData) => r.isCurrent || r.isDone;
 
   function move(fromIndex: number, toIndex: number) {
+    // 日が 2 つ以上のとき、発表順が未設定の行は動かせない（保存する番号が無い）。画面で動かしたまま残すと、保存されていないのに動いて見えるので、並びを戻す。
+    if (dayCount >= 2 && byId.get(orderIds[fromIndex])?.displayOrder === null) {
+      setOrderIds(serverIds);
+      return;
+    }
     const next = [...orderIds];
     const [moved] = next.splice(fromIndex, 1);
     next.splice(toIndex, 0, moved);
@@ -49,7 +57,9 @@ export function TeacherTimetable({
     // 動かせる行を、動かせない行の発表順の次から、並んだ順に振り直して保存する（保存の入口は SC-08 と共通）。
     const ordered = next.map((id) => byId.get(id)).filter((r): r is TimetableRowData => r !== undefined);
     const base = Math.max(0, ...ordered.filter(isLocked).map((r) => r.displayOrder ?? 0));
-    const updates = ordered.filter((r) => !isLocked(r)).map((r, i) => ({ presentationId: r.presentationId, displayOrder: base + 1 + i }));
+    // 日が 2 つ以上のときは、発表順が設定されている行だけに番号を振る（日が決まっているかどうかでは絞らない：Issue #493）。未設定の行は、未設定のまま。
+    const movable = ordered.filter((r) => !isLocked(r) && (dayCount < 2 || r.displayOrder !== null));
+    const updates = movable.map((r, i) => ({ presentationId: r.presentationId, displayOrder: base + 1 + i }));
     run(
       () => setDisplayOrdersAction(occasionId, updates),
       () => setOrderIds(serverIds),

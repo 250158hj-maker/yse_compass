@@ -238,6 +238,15 @@ describeDb("deleteMaterialSlot（H-58 の先行方針）", () => {
 });
 
 describeDb("updateOccasionDate（SC-05：日程）", () => {
+  it("日が 2 つ以上ある発表会では、この入口は使えない（日ごとに直す）", async () => {
+    await inTransaction(async (db) => {
+      const { occasionId } = await setup(db, 9732);
+      await updateOccasionDate(db, teacher, occasionId, "2026-12-18");
+      await db.eventDay.create({ data: { eventOccasionId: occasionId, eventDate: new Date("2026-12-19T00:00:00Z") } });
+      await expectError(updateOccasionDate(db, teacher, occasionId, "2026-12-20"), "invalid_input");
+    });
+  });
+
   it("開催日を設定し、null で未設定に戻せる", async () => {
     await inTransaction(async (db) => {
       const { occasionId } = await setup(db, 9731);

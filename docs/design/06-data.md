@@ -45,7 +45,7 @@
 | 6-2 | 論理 ER 図 | 図（属性・主キー・外部キー・カーディナリティ） |
 | 6-3 | テーブル定義 | テーブルごとに：列名 ／ 型 ／ NULL ／ 既定値 ／ 制約 ／ **対応する語彙** ／ **根拠（決定日）** |
 | 6-4 | コード定義 | 表（クラス ／ 回種別 ／ 資料枠種類 ／ ロール ／ コメントラベル ／ 公開許可状態 の列挙値と、その出典） |
-| 6-5 | インデックス方針 | 検索・提出状況一覧の想定クエリに対する設計 |
+| 6-5 | インデックス方針 | 提出状況一覧などの想定クエリに対する設計 |
 | 6-6 | 導出値の一覧 | **テーブルに持たない値**（提出状態・遅延・提出率など）と、その導出式 |
 | 6-7 | Prisma スキーマへの落とし込み | 6-3 から機械的に導出できない項目の一覧（Ph.2 で手書き SQL が要るもの） |
 
@@ -324,7 +324,7 @@ erDiagram
 | --- | --- | --- | --- | --- | --- |
 | id | serial | NOT NULL | — | PK | — |
 | class_id | int | NOT NULL | — | FK → classes.id | チームはクラスに属する（`../glossary.md` §3 チーム）。H-46 は ② で決着：チーム登録は年度セットアップの後で、クラスは年度セットアップ（とその後の SC-19）で生まれるので、NOT NULL のまま（`../decisions.md` 2026-11-02）。NULL 可否は確定に含めない（冒頭の「確定に含めない列・記述」のとおり。範囲に入れるかは別に決める） |
-| name | varchar | NOT NULL | — | UNIQUE(class_id, name) | チーム名。`../requirements.md` §3-7・`../glossary.md` §6 アーカイブ「検索対象は基本メタデータ（年度・**チーム名**・作品名・資料種別）」／`../hearing.md` §1「タイムテーブル・**チーム名**・作品・メンバーをスプレッドシートで手作業管理」（現行運用に実在） **一意の範囲（クラスの中）は設計判断**：正典に範囲の根拠は無い。チーム名はクラスの運営の中で区別できれば足りる、とした。**NOT NULL は、チーム作成の時点でチーム名が決まっている前提**（`works.title` を NULL 可にした理由〔作成時点で作品名が決まっている保証が無い〕と対になる設計判断。材料は `../hearing.md` §1 の現行運用〔チーム名をスプレッドシートで管理〕のみ） |
+| name | varchar | NOT NULL | — | UNIQUE(class_id, name) | チーム名。`04-screen.md` SC-16（作品名・**チーム名**・使用技術の一覧）／`../hearing.md` §1「タイムテーブル・**チーム名**・作品・メンバーをスプレッドシートで手作業管理」（現行運用に実在） **一意の範囲（クラスの中）は設計判断**：正典に範囲の根拠は無い。チーム名はクラスの運営の中で区別できれば足りる、とした。**NOT NULL は、チーム作成の時点でチーム名が決まっている前提**（`works.title` を NULL 可にした理由〔作成時点で作品名が決まっている保証が無い〕と対になる設計判断。材料は `../hearing.md` §1 の現行運用〔チーム名をスプレッドシートで管理〕のみ） |
 | leader_member_id | int | NULL | — | FK → team_members.id・複合 FK（後述） | チームの属性としてのリーダー参照。ロールではない（2026-09-04 決着）。**参照先は `team_members`（メンバー行）であって `users`（利用者行）ではない**（`../decisions.md` 2026-09-22 の行で決着） |
 
 > **生徒はチームを作成できない**（#6 決着）。作成主体は先生だが、作成者列は監査要件（G-5・未決）待ちのため持たない。
@@ -443,7 +443,7 @@ erDiagram
 | event_occasion_id | int | NOT NULL | — | FK → event_occasions.id | 同上 |
 | introduction | text | NULL | — | — | **はじめに**（課題・背景・目的）。L2 の芯の項目。H-37 の先行方針（暫定）。**確定に含めない** |
 | work_overview | text | NULL | — | — | **作品概要**。L2 の芯の項目。同上 |
-| tech_stack | text | NULL | — | — | **使用技術欄**。アーカイブ検索の対象（2026-07-26）。**入力は一覧選択＋その他（`../decisions.md` 2026-10-22・T-3 の決着）。型は未定で、いまは text** |
+| tech_stack | text | NULL | — | — | **使用技術欄**。独立したタグ機能の代替（2026-07-26）。**入力は一覧選択＋その他（`../decisions.md` 2026-10-22・T-3 の決着）。型は未定で、いまは text** |
 | closing | text | NULL | — | — | **終わりに**（今後の課題・意気込み）。L2 の芯の項目。H-37 の先行方針（暫定）。**確定に含めない** |
 | extra_sections | jsonb | NOT NULL | `'[]'` | — | **チームが見出しを付ける自由な欄**。`[{"heading": …, "body": …}, …]` の並び（H-37 の先行方針で最大 2 件。件数はコードの 1 箇所の定数で、DB の制約にしない）。**確定に含めない** |
 | first_submitted_at | timestamptz | NOT NULL | — | — | 2026-09-29 決着の2値方式を提出と同じ形で適用。**`submissions` と NULL 可否を揃えた**：行の存在＝提出済みという 6-6 の導出規則を保つため、行は初回提出時にしか作らない |
@@ -562,10 +562,10 @@ erDiagram
 | タイムテーブル表示（発表順に並べる） | `presentations(event_occasion_id, display_order)` | §3-10・概要集の並び順の源（H-5） |
 | 「いま発表中」の参照 | `event_occasions.current_presentation_id` は単一値参照のため追加索引は不要 | §3-10 |
 | 発表詳細のコメント一覧（スレッド表示） | `comments(presentation_id, created_at)`・`comments(parent_comment_id)` | §3-5・§3-9 |
-| アーカイブ検索（基本メタデータ：年度・チーム名・作品名・資料種別） | `teams(name)`・`works(title)`・`material_slots(slot_type)` への通常インデックス（`works(id)` の部分インデックス `WHERE publication_consent = 'approved'` と組み合わせる） | §3-7 受け入れ基準。検索対象は公開許可済みのみ |
-| アーカイブ検索（概要の本文・使用技術欄） | `summaries.tech_stack` への全文検索用インデックス（GIN、日本語形態素解析は Ph.2 で検証）。**「概要の本文」の列（`introduction`・`work_overview`・`closing`・`extra_sections`）は H-37 の先行方針で足した暫定の列**で、これらへの索引方針は保留（H-37 の決着と、日本語の全文検索の検証〔Ph.2〕を待つ。自由な欄の `jsonb` は、検索対象にするとき別の作り方になる） | §3-7。検索対象は公開許可済みのみ |
 | ユーザーのロール判定（認可の一次防衛線・H-16） | `users(email)` UNIQUE（既存）で足りる。ロールを引くのは**サインインのとき**で、**毎リクエストの再照会は前提にしない**（H-30 の先行方針：Adapter なし・JWT 戦略で、反映タイミングは規定しない。毎リクエストで引く案は、H-30 の判断 ①で未決） | §4 セキュリティ・`../open-questions.md` H-30 |
 | 実行主体の所属チーム判定（認可の文脈軸・H-16） | `team_members(user_id)` UNIQUE（既存）で足りる。`team_members` からチームへは `team_id` を直接持つため逆引きの結合は1段（`09-nfr.md` 9-4） | §4 セキュリティ |
+
+> **アーカイブのキーワード検索のための索引方針は外した**（検索を作らない：`../decisions.md` 2026-12-20）。初回マイグレーションで作った索引（`teams(name)`・`works(title)`・`material_slots(slot_type)` と、`works(id)` の部分インデックス `WHERE publication_consent = 'approved'`）は残っていて、外すかどうかは決めていない。
 
 > **「それ以外」区分（p95 ≦ 3秒）のクエリは、上記に列挙した索引の外部キー列（`submissions.team_id`・`comments.presentation_id` など）に通常インデックスを明示的に張れば足りる。** PostgreSQL は主キー・UNIQUE制約には自動で索引を作るが、**外部キー列には作らない**ため「自動で足りる」という前提を置かない。個別のチューニングは詳細設計の範囲（本章の書かないもの）。
 
@@ -614,7 +614,7 @@ erDiagram
 > **精度**：移行後の型は Prisma の `@db.Timestamptz(3)`（ミリ秒）で、`prisma/schema.prisma` と移行 `20261016020606_timestamptz_for_time_columns` と一致する（2026-10-27 の確認）。精度は確定の範囲の外（冒頭の「確定の範囲」のとおり）。
 > **`DEFERRABLE` の根拠**：Prisma のスキーマ言語は deferrable 制約を宣言する構文を持たない（[prisma/prisma#8806](https://github.com/prisma/prisma/issues/8806)・[discussions#8789](https://github.com/prisma/prisma/discussions/8789)）。
 > **手書き部分が失われうる条件**：いまは `Presentation` の `@@unique([eventOccasionId, displayOrder])` の宣言により、手書き部分は `prisma migrate dev` の差分に出ない（2026-09-30・Prisma 7.10.0 で実測・水戸レビュー PR #45）。**この宣言を外すと `DROP INDEX` が生成されて適用に失敗し、初回マイグレーションを作り直すと手書き部分は生成されない。** 適用に失敗したとき、エラーのヒント（`You can drop constraint … instead`）に従って制約ごと消すと、適用は通るが、`presentations` の `UNIQUE(event_occasion_id, display_order)` が DEFERRABLE ごと失われる（2026-10-02・Prisma 7.10.0 で実測・PR #54）。手書き部分があることは初回マイグレーションのファイルにもコメントで明記してある。
-> **この表は 6-3 から数えたもの**で、Prisma の使用バージョンでの可否は Ph.2 で確かめる。**本表に載せていないもの**：アーカイブ検索の全文検索用インデックス（6-5・Ph.2 で検証）。
+> **この表は 6-3 から数えたもの**で、Prisma の使用バージョンでの可否は Ph.2 で確かめる。
 > **複合FK2件（6-3 `teams`・`event_occasions`）は Prisma のスキーマ言語で表現できることを確認した**（2026-09-29・`prisma/schema.prisma`）。多対1側（`teams.leader_member_id`／`event_occasions.current_presentation_id`）に `fields`／`references` を2列指定する形で宣言できる。参照される側（`team_members(id, team_id)`／`presentations(id, event_occasion_id)`）はすでに本章の定義どおり `UNIQUE`。**逆側の関係（`TeamMember.ledTeams`／`Presentation.currentFor`）をリスト（1対多）で宣言すれば、6-3 に無い追加のユニークは不要**（水戸レビュー PR #45 で確認。逆側を1対1で宣言すると、Prisma は宣言する側にも追加の `@@unique` を要求するが、DB上の多重度は複合FKだけで保証されるため、リストで宣言するほうが6-3の定義に忠実）。
 
 ### 参照動作（ON DELETE／ON UPDATE）

@@ -46,6 +46,7 @@ export type DaySchedule =
     };
 
 // 次の発表の始まり = 前の発表の始まり + 持ち時間 + 間にある休憩の長さ。
+// 発表が 0 件の日の endTime は、開始時刻と同じ（何も始まらないので、終わりも始まりと同じ）。
 // 最後の発表のあとの休憩（afterPosition が発表の数以上）は、何も遅らせないので、breaks に出さない。発表の数より先の位置の休憩も同じ。
 export function computeDaySchedule(input: DayScheduleInput, teamCount: number): DaySchedule {
   if (input.startTime === null || input.teamDurationMin === null) return { status: "unset" };

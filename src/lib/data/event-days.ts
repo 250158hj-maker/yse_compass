@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { isId } from "@/lib/ids";
 import type { Actor } from "@/lib/data/years";
-import { isTimeOfDay, MAX_BREAK_DURATION_MIN, MAX_TEAM_DURATION_MIN, MIN_BREAK_DURATION_MIN, MIN_TEAM_DURATION_MIN } from "@/lib/timetable-schedule";
+import { computeDaySchedule, isTimeOfDay, MAX_BREAK_DURATION_MIN, MAX_TEAM_DURATION_MIN, MIN_BREAK_DURATION_MIN, MIN_TEAM_DURATION_MIN } from "@/lib/timetable-schedule";
 
 // 対応: docs/decisions.md 2026-12-20 の発表会の日とタイムテーブルの時刻の行（① 日・③ 日ごとの設定）・design/06-data.md の event_days・event_day_breaks。
 // 開催日は日が持つ。日の追加・日付の変更・削除と、日ごとの設定の保存は、先生だけ。認可の一次防衛線はここに置く（画面や Server Action が先に弾いても、ここでも必ず確かめる）。
@@ -25,6 +25,7 @@ export type EventDayErrorCode =
   | "date_required"
   | "duplicate_date"
   | "day_has_presentations"
+  | "schedule_past_midnight"
   | "last_day"
   | "day_order_conflict";
 
@@ -175,6 +176,14 @@ export async function setDaySchedule(db: Db, actor: Actor, dayId: number, settin
     await lockOccasion(tx, found.eventOccasionId);
 
     if ((await tx.eventDay.count({ where: { id: dayId } })) === 0) throw new EventDayError("day_not_found");
+    // 24:00 を超える設定は、保存のときだけ断る（水戸の答え：#494）。そのあとで、発表順を付けて超えても、発表順の保存は断らず、時刻の計算は 24:10 のように続ける。
+    // 当日の入れ替えが、時刻の設定のせいで止まらないようにするため。「何チーム」は、発表順の付いた発表だけを数える（computeDaySchedule の teamCount と同じ）。
+    const teamCount = await tx.presentation.count({ where: { dayId, displayOrder: { not: null } } });
+    const schedule = computeDaySchedule(settings, teamCount);
+    if (schedule.status === "set") {
+      const [h, m] = schedule.endTime.split(":").map(Number);
+      if (h * 60 + m > 24 * 60) throw new EventDayError("schedule_past_midnight");
+    }
     // 時刻だけの列（time）は、Prisma では 1970-01-01 の UTC の Date で扱う。
     await tx.eventDay.update({
       where: { id: dayId },

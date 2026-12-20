@@ -170,6 +170,21 @@ describeDb("setDaySchedule（日ごとの設定）", () => {
     });
   });
 
+  it("保存のとき、24:00 を超える設定は断る。ちょうど 24:00 は通る。発表が増えて超えたときは、発表順の保存は断らない", async () => {
+    await inTransaction(async (db) => {
+      const { occasionId, day1, presentationIds: [p0, p1, p2] } = await setup(db, 9939, 3);
+      await setDisplayOrders(db, teacher, occasionId, [{ presentationId: p0, displayOrder: 1 }, { presentationId: p1, displayOrder: 2 }]);
+      // 23:30 開始・15 分・2 チーム → 終わりは 24:00（通る）。
+      await setDaySchedule(db, teacher, day1.id, { startTime: "23:30", teamDurationMin: 15, breaks: [] });
+      // 24:00 を超える。何も変わらない。
+      await expectError(setDaySchedule(db, teacher, day1.id, { startTime: "23:30", teamDurationMin: 16, breaks: [] }), "schedule_past_midnight");
+      expect((await db.eventDay.findUniqueOrThrow({ where: { id: day1.id } })).teamDurationMin).toBe(15);
+      // 3 チーム目に発表順を付けて超えても、発表順の保存は断らない。
+      await setDisplayOrders(db, teacher, occasionId, [{ presentationId: p2, displayOrder: 3 }]);
+      expect(await db.presentation.count({ where: { dayId: day1.id, displayOrder: { not: null } } })).toBe(3);
+    });
+  });
+
   it("形・範囲の違う設定は invalid_input で、何も変えない。先生以外は forbidden。無い日は day_not_found", async () => {
     await inTransaction(async (db) => {
       const { day1 } = await setup(db, 9938);

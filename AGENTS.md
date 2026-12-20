@@ -124,10 +124,14 @@
 | DB | PostgreSQL | 企画書 §2-3 |
 | 認証 | Auth.js（Google Provider・学校 Workspace アカウント） | 企画書 §2-3 |
 | スタイル | Tailwind CSS 4 | `docs/decisions.md`（2026-09-06） |
+| テスト | Vitest（`pnpm test`＝`vitest run`） | `docs/decisions.md`（2026-12-20） |
+| 静的検査 | ESLint（`pnpm lint`。`eslint-config-next`） | `docs/decisions.md`（2026-12-20） |
 | UI 最適化 | React Compiler（`next.config.ts` の `reactCompiler: true`） | `docs/decisions.md`（2026-09-06） |
 | パッケージマネージャ | pnpm | `docs/decisions.md`（2026-09-06） |
 | バンドラ | Turbopack（固定） | `docs/decisions.md`（2026-09-04） |
 | PDF 生成 | 純粋 JS の PDF ライブラリ（ヘッドレスブラウザは使わない） | `docs/decisions.md`（2026-09-04） |
+| PDF の銘柄 | `@react-pdf/renderer`（組版）・`@expo-google-fonts/noto-sans-jp`（日本語の字体）・`pdf-lib`（ページの切り捨て）・`pdfjs-dist`（ブラウザでの読み取り） | `docs/decisions.md`（2026-12-20） |
+| 画像の取り込み | sharp（JPEG・PNG を JPEG に整える） | `docs/decisions.md`（2026-12-20） |
 | 開発環境 | Docker（PostgreSQL のみ。Next.js アプリはホスト直起動） | 企画書 §3-1・`docs/decisions.md`（2026-09-04） |
 
 **認証（Auth.js ＋ 学校 Google アカウントで OAuth が通るか）が最大の技術リスク。** 詳細は `docs/requirements.md` §5。

@@ -4,7 +4,6 @@ import { useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/Button";
 import { InlineNotice } from "@/components/ui/InlineNotice";
 import { Modal } from "@/components/ui/Modal";
-import { useTransitionNudge } from "@/lib/use-transition-nudge";
 
 type Props = {
   open: boolean;
@@ -34,7 +33,6 @@ function OpenConfirmDialog({ onClose, onConfirm, pending, error, title, descript
   // 呼ぶ側の error には、別の操作の失敗が残っていることがある。ここで押したあとの失敗だけを出す。
   const [sent, setSent] = useState(false);
   const wasPending = useRef(false);
-  useTransitionNudge(pending); // 終わっても閉じられないままになるのを防ぐ
 
   const finish = useEffectEvent(() => {
     if (sent && !error) onClose();

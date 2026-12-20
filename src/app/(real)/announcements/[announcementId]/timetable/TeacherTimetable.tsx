@@ -90,10 +90,11 @@ export function TeacherTimetable({
         open={confirmingEnd}
         onClose={() => setConfirmingEnd(false)}
         onConfirm={() => setCurrent(null)}
+        pending={pending}
+        error={error}
         title="進行を終えますか？"
-        description="「発表中」が外れ、「発表済み」の表示も消えます。"
+        description="生徒の画面からも「発表中」「発表済み」の表示が消えます。もう一度「発表中にする」を押せば戻ります。"
         confirmLabel="進行を終える"
-        confirmVariant="danger"
       />
 
       {error && (

@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { signOutAction } from "@/lib/actions/auth";
 
 // disabled: 本実装にまだ無い画面。押せないグレーで並べる（リンクにしない）。
@@ -60,7 +59,7 @@ function NavItem({ link, className = "", compact = false }: { link: HeaderLink; 
 // 本実装に置き換わった画面へのリンクは押せる。まだ置き換わっていない画面（モックのまま）へのリンクは、押すとログイン画面に戻されるので、
 // disabled にして押せないグレーで並べる（隠さない：どの機能がまだ無いかが見える）。
 // どのリンクを出すかの判断（先生だけの管理リンクなど）は、呼ぶ側（(real)/layout.tsx）が持つ。ここは表示だけ。
-// 画面の上に固定する。ログアウトは押し間違いを防ぐため、名前（狭い幅ではハンバーガーメニュー）を開いた中に置き、確認のダイアログを経由する。
+// 画面の上に固定する。ログアウトは押し間違いを防ぐため、名前（狭い幅ではハンバーガーメニュー）を開いた中に置く。サインインし直せば戻れるので、確認は出さない。
 // どちらのメニューも、本文を押し下げず上に重ねて出し、外を押す・Esc・リンクを押すと閉じる。
 export function RealHeader({
   userName,
@@ -77,7 +76,6 @@ export function RealHeader({
   // 開いたメニューと、その時点のパスを覚える。パスが変わったら自動で閉じた扱いにする（effect で setState しない）
   const [opened, setOpened] = useState<{ menu: "account" | "nav"; path: string } | null>(null);
   const openMenu = opened?.path === pathname ? opened.menu : null;
-  const [confirming, setConfirming] = useState(false);
   const [pending, startTransition] = useTransition();
   const menusRef = useRef<HTMLDivElement>(null);
   const accountButtonRef = useRef<HTMLButtonElement>(null);
@@ -90,7 +88,6 @@ export function RealHeader({
       : { nav: "min-[900px]:flex", account: "min-[900px]:block", narrow: "min-[900px]:hidden" };
 
   const toggle = (menu: "account" | "nav") => setOpened(openMenu === menu ? null : { menu, path: pathname });
-  const focusOpener = () => (openMenu === "account" ? accountButtonRef : navButtonRef).current?.focus();
 
   // メニューの外を押すか、Esc で閉じる。Esc は、押してもボタンにフォーカスが移らないブラウザ（Safari）でも効くように、document で受ける。
   useEffect(() => {
@@ -111,13 +108,6 @@ export function RealHeader({
     };
   }, [openMenu]);
 
-  function askSignOut() {
-    // ダイアログは閉じたとき開く前の場所へ戻す。押した項目はメニューと一緒に消えるので、先にメニューのボタンへ移す。
-    focusOpener();
-    setOpened(null);
-    setConfirming(true);
-  }
-
   // サインアウトのあとは、Action が自前のログイン画面（/login）へ送る。
   function handleSignOut() {
     startTransition(async () => {
@@ -126,7 +116,7 @@ export function RealHeader({
   }
 
   const signOutButton = (className: string) => (
-    <button type="button" onClick={askSignOut} disabled={pending} className={`w-full text-left text-rose-600 hover:bg-rose-50 disabled:opacity-60 ${className}`}>
+    <button type="button" onClick={handleSignOut} disabled={pending} className={`w-full text-left text-rose-600 hover:bg-rose-50 disabled:opacity-60 ${className}`}>
       ログアウト
     </button>
   );
@@ -228,15 +218,6 @@ export function RealHeader({
         </div>
       </div>
       <div className="h-[3px] w-full bg-gradient-to-r from-brand-500 via-brand-400 to-brand-200" />
-      <ConfirmDialog
-        open={confirming}
-        onClose={() => setConfirming(false)}
-        onConfirm={handleSignOut}
-        title="ログアウトしますか？"
-        description="もう一度使うには、サインインが必要です。"
-        confirmLabel="ログアウト"
-        confirmVariant="danger"
-      />
     </header>
   );
 }

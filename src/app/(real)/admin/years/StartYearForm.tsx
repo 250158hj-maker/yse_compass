@@ -145,8 +145,10 @@ export function StartYearForm({
         open={confirming}
         onClose={() => setConfirming(false)}
         onConfirm={start}
+        pending={pending}
+        error={error}
         title={`${year}年度を開始しますか？`}
-        description={`クラス（${classNames().join("・")}）と、4 つの発表会・定番の資料枠を一括で作ります。同じ年度を 2 回は開始できません。`}
+        description={`クラスは ${classNames().join("・")}。開始した年度は消せません（年度の数字とクラス名は、あとで直せます）。`}
         confirmLabel="開始する"
       />
     </Card>

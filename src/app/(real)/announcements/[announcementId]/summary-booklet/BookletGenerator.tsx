@@ -145,8 +145,10 @@ export function BookletGenerator({ occasionId, plan }: { occasionId: number; pla
         open={confirmOpen}
         onClose={() => setConfirmOpen(false)}
         onConfirm={() => generate(true)}
+        pending={pending}
+        error={error}
         title={`${plan.skipped.length} チームをスキップして生成します`}
-        description={`スキップするチーム：${plan.skipped.map((t) => t.teamName).join("、")}（概要が未提出）`}
+        description={`概要が未提出：${plan.skipped.map((t) => t.teamName).join("、")}`}
         confirmLabel="スキップして生成する"
       />
     </div>

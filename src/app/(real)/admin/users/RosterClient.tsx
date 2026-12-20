@@ -29,6 +29,7 @@ export function RosterClient({ teachers, candidates }: { teachers: Teacher[]; ca
   const selected = candidates.find((u) => String(u.id) === selectedId) ?? null;
 
   function run(action: () => Promise<TeacherActionResult<unknown>>, successText: string) {
+    setNotice(null);
     startTransition(async () => {
       const result = await callAction(action);
       if (!result) {
@@ -118,10 +119,11 @@ export function RosterClient({ teachers, candidates }: { teachers: Teacher[]; ca
           const target = removing;
           run(() => unregisterTeacherAction(target.id), `${target.name}さんの先生の登録を解除しました。`);
         }}
-        title="先生の登録を解除しますか?"
-        description={removing ? `${removing.name}（${removing.email}）さんを先生から解除します。` : ""}
-        confirmLabel="解除する"
-        confirmVariant="danger"
+        pending={pending}
+        error={notice?.tone === "danger" ? notice.text : null}
+        title={`${removing?.name ?? ""}さんの先生の登録を解除しますか？`}
+        description={`${removing?.email ?? ""}。あとで登録し直せます。`}
+        confirmLabel="登録を解除する"
       />
     </>
   );

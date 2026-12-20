@@ -271,10 +271,11 @@ function MemberRow({ member, teamId, isLeader, candidates }: { member: Member; t
         open={confirmingUnlink}
         onClose={() => setConfirmingUnlink(false)}
         onConfirm={() => run(() => unlinkMemberAction(member.id))}
-        title="結びつけを解除しますか？"
-        description={`${member.name} と ${member.accountEmail} の結びつけを解除します。解除すると、この人はこのチームの提出ができなくなります。`}
-        confirmLabel="解除する"
-        confirmVariant="danger"
+        pending={pending}
+        error={error}
+        title={`${member.name}さんのアカウントの結びつけを解除しますか？`}
+        description={`${member.accountEmail} では、このチームの提出ができなくなります。あとで結び直せます。`}
+        confirmLabel="結びつけを解除する"
       />
       {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
     </li>

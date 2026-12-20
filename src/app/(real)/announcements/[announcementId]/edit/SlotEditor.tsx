@@ -139,8 +139,10 @@ export function SlotEditor({ occasionId, slot, onAdded }: { occasionId: number; 
           open={confirmingDelete}
           onClose={() => setConfirmingDelete(false)}
           onConfirm={() => run(() => deleteMaterialSlotAction(slot.id), "削除しました。")}
-          title="この資料枠を削除しますか?"
-          description="削除すると元に戻せません。すでに提出がある枠と、概要の枠は削除できません。"
+          pending={pending}
+          error={error}
+          title={`「${slot.slotType}」の枠を削除しますか？`}
+          description="元に戻せません。"
           confirmLabel="削除する"
           confirmVariant="danger"
         />

@@ -13,6 +13,7 @@ const messages: Record<Code, string> = {
   year_archived: "年度がアーカイブ済みのため、提出・差し替えはできません。",
   empty_summary: "入力を確かめてください。",
   invalid_image: "概要の画像を確かめてください。",
+  text_too_long: "概要の文章が長すぎます。",
 };
 
 export function submissionErrorMessage(code: Code): string {

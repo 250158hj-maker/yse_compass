@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { FormField, fieldClassName } from "@/components/ui/FormField";
 import { InlineNotice } from "@/components/ui/InlineNotice";
-import { addMemberAction, linkMemberAction, renameMemberAction, setLeaderAction, unlinkMemberAction, updateTeamAction } from "@/lib/actions/teams";
+import { addMemberAction, linkMemberAction, renameMemberAction, setLeaderAction, setMemberEmailAction, unlinkMemberAction, updateTeamAction } from "@/lib/actions/teams";
 import { useTeamAction } from "../use-team-action";
 
 type Team = {
@@ -18,7 +18,7 @@ type Team = {
   members: Member[];
 };
 
-type Member = { id: number; name: string; accountEmail: string | null };
+type Member = { id: number; name: string; accountEmail: string | null; rosterEmail: string | null };
 type Candidate = { id: number; name: string; email: string };
 
 // 先生の編集。削除と他チームへの移動は作らない（H-41）。誤りは氏名の編集で直す。
@@ -78,6 +78,7 @@ export function TeamInfoForm({ team }: { team: Team }) {
 function MemberRow({ member, teamId, isLeader, candidates }: { member: Member; teamId: number; isLeader: boolean; candidates: Candidate[] }) {
   const { run, pending, error } = useTeamAction();
   const [name, setName] = useState(member.name);
+  const [rosterEmail, setRosterEmail] = useState(member.rosterEmail ?? "");
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [linking, setLinking] = useState(false);
@@ -85,13 +86,14 @@ function MemberRow({ member, teamId, isLeader, candidates }: { member: Member; t
   const [confirmingUnlink, setConfirmingUnlink] = useState(false);
   const menuId = useId();
   const toggleRef = useRef<HTMLButtonElement>(null);
-  const unsaved = name.trim() !== member.name;
+  const unsaved = name.trim() !== member.name || rosterEmail.trim() !== (member.rosterEmail ?? "");
 
   function closeAll() {
     setOpen(false);
     setEditing(false);
     setLinking(false);
     setName(member.name);
+    setRosterEmail(member.rosterEmail ?? "");
     toggleRef.current?.focus();
   }
 
@@ -110,7 +112,14 @@ function MemberRow({ member, teamId, isLeader, candidates }: { member: Member; t
               e.preventDefault();
               if (unsaved) {
                 run(
-                  () => renameMemberAction(member.id, name),
+                  async () => {
+                    // 変わった項目だけ送る（氏名だけ・メールだけの修正がある）。
+                    if (name.trim() !== member.name) {
+                      const renamed = await renameMemberAction(member.id, name);
+                      if (!renamed.ok) return renamed;
+                    }
+                    return rosterEmail.trim() !== (member.rosterEmail ?? "") ? setMemberEmailAction(member.id, rosterEmail.trim() || null) : { ok: true as const, data: undefined };
+                  },
                   () => {
                     setEditing(false);
                     setOpen(false);
@@ -127,6 +136,14 @@ function MemberRow({ member, teamId, isLeader, candidates }: { member: Member; t
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
+            <input
+              type="email"
+              aria-label={`${member.name} のメールアドレス`}
+              placeholder="メールアドレス（任意）"
+              className={`${fieldClassName} min-w-0 max-w-xs flex-1`}
+              value={rosterEmail}
+              onChange={(e) => setRosterEmail(e.target.value)}
+            />
             <Button type="submit" className="whitespace-nowrap" disabled={pending || !unsaved}>
               保存
             </Button>
@@ -139,7 +156,7 @@ function MemberRow({ member, teamId, isLeader, candidates }: { member: Member; t
           <>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm text-slate-900">{member.name}</span>
-              <span className="block truncate text-xs text-slate-500">{member.accountEmail ?? "アカウント未結びつけ"}</span>
+              <span className="block truncate text-xs text-slate-500">{member.accountEmail ?? (member.rosterEmail ? `未結びつけ（名簿のメール：${member.rosterEmail}）` : "アカウント未結びつけ")}</span>
             </span>
             {isLeader && <Badge tone="amber">リーダー</Badge>}
           </>
@@ -168,7 +185,7 @@ function MemberRow({ member, teamId, isLeader, candidates }: { member: Member; t
           <ul className="mt-2 divide-y divide-slate-200 rounded-md bg-sky-50 text-sm">
             <li>
               <button type="button" className="w-full px-3 py-2.5 text-left text-slate-700 hover:bg-sky-100" onClick={() => setEditing(true)}>
-                名前を変える
+                名前・メールを直す
               </button>
             </li>
             {!isLeader && (
@@ -267,6 +284,7 @@ function MemberRow({ member, teamId, isLeader, candidates }: { member: Member; t
 function AddMemberForm({ teamId }: { teamId: number }) {
   const { run, pending, error } = useTeamAction();
   const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   return (
     <form
@@ -274,8 +292,9 @@ function AddMemberForm({ teamId }: { teamId: number }) {
       onSubmit={(e) => {
         e.preventDefault();
         // 続けて次の人を入れられるように、成功したら入力欄へフォーカスを戻す（押した「足す」は空の欄で無効になる）。
-        run(() => addMemberAction(teamId, name), () => {
+        run(() => addMemberAction(teamId, name, email.trim() || null), () => {
           setName("");
+          setEmail("");
           inputRef.current?.focus();
         });
       }}
@@ -283,6 +302,7 @@ function AddMemberForm({ teamId }: { teamId: number }) {
       <FormField label="メンバーを足す" htmlFor="new-member" hint="名簿の足し忘れを直すときに使います。削除と、他チームへの移動はできません。">
         <div className="flex gap-2">
           <input id="new-member" ref={inputRef} className={fieldClassName} value={name} onChange={(e) => setName(e.target.value)} />
+          <input type="email" aria-label="足すメンバーのメールアドレス" placeholder="メールアドレス（任意）" className={fieldClassName} value={email} onChange={(e) => setEmail(e.target.value)} />
           <Button type="submit" className="shrink-0 whitespace-nowrap" disabled={pending || name.trim() === ""}>
             足す
           </Button>

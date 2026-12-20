@@ -42,7 +42,7 @@ export default async function TeamDetailPage({ params }: { params: Promise<{ tea
     name: team.name,
     workTitle: team.work?.title ?? "",
     leaderMemberId: team.leaderMemberId,
-    members: team.members.map((m) => ({ id: m.id, name: m.name, accountEmail: links?.accounts[m.id] ?? null })),
+    members: team.members.map((m) => ({ id: m.id, name: m.name, accountEmail: links?.accounts[m.id] ?? null, rosterEmail: links?.rosterEmails[m.id] ?? null })),
   };
 
   return (

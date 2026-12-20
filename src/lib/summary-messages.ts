@@ -14,6 +14,7 @@ const messages: Record<Code, string> = {
   summary_slot: "概要の保存で、予期しない状態になりました。画面を読み込み直してください。",
   year_archived: "年度がアーカイブ済みのため、提出・更新はできません。",
   empty_summary: "すべての欄が空です。1 つ以上の欄を入力してください。",
+  text_too_long: "文章が長すぎます。1 つの欄を短くしてください。",
   invalid_image: `画像を読み込めませんでした。JPEG か PNG で、1 枚 ${MAX_IMAGE_INPUT_BYTES / 1024 / 1024}MB まで、画像は ${MAX_SUMMARY_IMAGES} 枚までです。`,
 };
 

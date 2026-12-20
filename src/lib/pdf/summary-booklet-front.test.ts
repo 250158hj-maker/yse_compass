@@ -42,6 +42,15 @@ it("表紙 → はじめに → 目次と注意書き → チーム → 裏表�
   expect(back).toContain("横浜システム工学院専門学校");
 });
 
+it("開催日が 2 日以上あるときは、表紙に全部の日付を並べ、はじめにと目次の日付はいちばん早い日のままにする", async () => {
+  const { pdf } = await renderSummaryBooklet([team], { ...front, otherDates: [{ year: 2026, month: 12, day: 18 }] });
+  const [cover, preface, toc] = (await readPdfText(pdf)).map(textOf);
+  expect(cover).toContain("2026年12月17日、2026年12月18日");
+  expect(preface).toContain("2026.12.17");
+  expect(preface).not.toContain("2026.12.18");
+  expect(toc).toContain("本冊子の記述は2026年12月17日現在のものです");
+});
+
 it("番号はチームのページだけに、1 から出る", async () => {
   const { pdf } = await renderSummaryBooklet([team, { ...team, teamName: "チームB" }], front);
   const pages = await readPdfText(pdf);

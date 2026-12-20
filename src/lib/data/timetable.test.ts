@@ -1,6 +1,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
+import { addEventDay, setDaySchedule, updateEventDay } from "@/lib/data/event-days";
 import { getTimetable, setCurrentPresentation, setDisplayOrders, TimetableError } from "@/lib/data/timetable";
 import { createTeam } from "@/lib/data/teams";
 import { setupFiscalYear, type Actor } from "@/lib/data/years";
@@ -10,7 +11,7 @@ import { describeDb } from "@/test/describe-db";
 // 一意制約 UNIQUE(event_occasion_id, display_order) は DEFERRABLE INITIALLY DEFERRED で、取り消すトランザクションの中ではコミット時の検査が走らない。
 // 発表順の重なりは、データ層が先に確かめる（duplicate_order）ことをテストする。
 
-type Db = Parameters<typeof setDisplayOrders>[0] & Parameters<typeof setupFiscalYear>[0] & Parameters<typeof createTeam>[0] & Pick<PrismaClient, "user">;
+type Db = Parameters<typeof setDisplayOrders>[0] & Parameters<typeof setupFiscalYear>[0] & Parameters<typeof createTeam>[0] & Parameters<typeof addEventDay>[0] & Pick<PrismaClient, "user">;
 
 class Rollback extends Error {}
 
@@ -48,12 +49,14 @@ async function setup(db: Db, year: number, orders: (number | null)[]) {
   const klass = await db.schoolClass.findFirstOrThrow({ where: { fiscalYearId: yearId } });
   const occasion = await db.eventOccasion.findFirstOrThrow({ where: { fiscalYearId: yearId, kind: "企画" } });
   const other = await db.eventOccasion.findFirstOrThrow({ where: { fiscalYearId: yearId, kind: "設計" } });
+  // 発表順を設定した発表は、どれかの日に入る（presentations の CHECK）。年度セットアップが作った日を入れる。
+  const day = await db.eventDay.findFirstOrThrow({ where: { eventOccasionId: occasion.id } });
   const ps: { id: number; teamId: number }[] = [];
   const otherPs: { id: number }[] = [];
   for (const [i, displayOrder] of orders.entries()) {
     const team = await createTeam(db, teacher, { classId: klass.id, name: `チーム${i}`, members: [`メンバー${i}`] });
     // createTeam が発表を作る版でも、作らない版でも通るよう、あれば発表順を更新し、無ければ作る（#175 との組み合わせ）。
-    ps.push(await db.presentation.upsert({ where: { teamId_eventOccasionId: { teamId: team.id, eventOccasionId: occasion.id } }, create: { teamId: team.id, eventOccasionId: occasion.id, displayOrder }, update: { displayOrder }, select: { id: true, teamId: true } }));
+    ps.push(await db.presentation.upsert({ where: { teamId_eventOccasionId: { teamId: team.id, eventOccasionId: occasion.id } }, create: { teamId: team.id, eventOccasionId: occasion.id, displayOrder, dayId: displayOrder === null ? null : day.id }, update: { displayOrder, dayId: displayOrder === null ? null : day.id }, select: { id: true, teamId: true } }));
     otherPs.push(await db.presentation.upsert({ where: { teamId_eventOccasionId: { teamId: team.id, eventOccasionId: other.id } }, create: { teamId: team.id, eventOccasionId: other.id }, update: {}, select: { id: true } }));
   }
   return { yearId, occasionId: occasion.id, otherOccasionId: other.id, ps, otherPs };
@@ -65,6 +68,19 @@ async function orderOf(db: Db, ids: number[]) {
 }
 
 describeDb("setDisplayOrders（発表順の更新・SC-07/SC-08 共通の入口）", () => {
+  it("日が 1 つの発表会は、発表順を付けるときに、その日を入れる。未設定に戻しても、日は残る", async () => {
+    await inTransaction(async (db) => {
+      const { occasionId, ps } = await setup(db, 9921, [null, null]);
+      const day = await db.eventDay.findFirstOrThrow({ where: { eventOccasionId: occasionId } });
+      const dayIds = async () => (await db.presentation.findMany({ where: { id: { in: ps.map((p) => p.id) } }, orderBy: { id: "asc" }, select: { dayId: true } })).map((r) => r.dayId);
+      expect(await dayIds()).toEqual([null, null]);
+      await setDisplayOrders(db, teacher, occasionId, [{ presentationId: ps[0].id, displayOrder: 1 }]);
+      expect(await dayIds()).toEqual([day.id, null]);
+      await setDisplayOrders(db, teacher, occasionId, [{ presentationId: ps[0].id, displayOrder: null }]);
+      expect(await dayIds()).toEqual([day.id, null]);
+    });
+  });
+
   it("発表中が空のあいだは、全部の発表順を入れ替えられる。未設定に戻すこともできる", async () => {
     await inTransaction(async (db) => {
       const { occasionId, ps } = await setup(db, 9901, [1, 2, 3]);
@@ -180,6 +196,67 @@ describeDb("setDisplayOrders（発表順の更新・SC-07/SC-08 共通の入口�
   });
 });
 
+describeDb("setDisplayOrders の日の検査（decisions.md 2026-12-20 ②）", () => {
+  // 日が 2 つの発表会を作る（1 日目 2026-12-18・2 日目 2026-12-19）。
+  async function twoDays(db: Db, year: number, orders: (number | null)[]) {
+    const base = await setup(db, year, orders);
+    const day1 = await db.eventDay.findFirstOrThrow({ where: { eventOccasionId: base.occasionId } });
+    await updateEventDay(db, teacher, day1.id, { eventDate: "2026-12-18" });
+    const day2 = await addEventDay(db, teacher, base.occasionId, { eventDate: "2026-12-19" });
+    return { ...base, day1, day2 };
+  }
+
+  it("日が 2 つ以上のときは、日を指して発表順を付ける。早い日の発表は、遅い日の発表より前の順にする", async () => {
+    await inTransaction(async (db) => {
+      const { occasionId, ps, day1, day2 } = await twoDays(db, 9941, [null, null, null]);
+      await setDisplayOrders(db, teacher, occasionId, [
+        { presentationId: ps[0].id, displayOrder: 1, dayId: day1.id },
+        { presentationId: ps[1].id, displayOrder: 2, dayId: day1.id },
+        { presentationId: ps[2].id, displayOrder: 3, dayId: day2.id },
+      ]);
+      const rows = await db.presentation.findMany({ where: { id: { in: ps.map((p) => p.id) } }, orderBy: { displayOrder: "asc" }, select: { displayOrder: true, dayId: true } });
+      expect(rows).toEqual([{ displayOrder: 1, dayId: day1.id }, { displayOrder: 2, dayId: day1.id }, { displayOrder: 3, dayId: day2.id }]);
+      // 2 日目の発表を、1 日目の発表より前の順にすると断る。何も変わらない。
+      await expectError(setDisplayOrders(db, teacher, occasionId, [{ presentationId: ps[2].id, displayOrder: 1 }, { presentationId: ps[0].id, displayOrder: 3 }]), "day_order_conflict");
+      expect(await orderOf(db, ps.map((p) => p.id))).toEqual([1, 2, 3]);
+      // 日を変えて順を守るのは通る（2 番目を 2 日目へ）。
+      await setDisplayOrders(db, teacher, occasionId, [{ presentationId: ps[1].id, displayOrder: 2, dayId: day2.id }]);
+    });
+  });
+
+  it("日が 2 つ以上のとき、日の無い発表に発表順だけを付けるのは day_required。日だけ付けて、順は付けないのは通る", async () => {
+    await inTransaction(async (db) => {
+      const { occasionId, ps, day1 } = await twoDays(db, 9942, [null, null]);
+      await expectError(setDisplayOrders(db, teacher, occasionId, [{ presentationId: ps[0].id, displayOrder: 1 }]), "day_required");
+      await setDisplayOrders(db, teacher, occasionId, [{ presentationId: ps[0].id, displayOrder: null, dayId: day1.id }]);
+      expect((await db.presentation.findUniqueOrThrow({ where: { id: ps[0].id } })).dayId).toBe(day1.id);
+      // 発表順を付けた発表の日を外すのは、CHECK の前に day_required で断る。
+      await setDisplayOrders(db, teacher, occasionId, [{ presentationId: ps[0].id, displayOrder: 1 }]);
+      await expectError(setDisplayOrders(db, teacher, occasionId, [{ presentationId: ps[0].id, displayOrder: 1, dayId: null }]), "day_required");
+    });
+  });
+
+  it("別の発表会の日・無い日は day_not_found。形の違う dayId は invalid_input", async () => {
+    await inTransaction(async (db) => {
+      const { occasionId, ps, otherOccasionId } = await setup(db, 9943, [null]);
+      const otherDay = await db.eventDay.findFirstOrThrow({ where: { eventOccasionId: otherOccasionId } });
+      await expectError(setDisplayOrders(db, teacher, occasionId, [{ presentationId: ps[0].id, displayOrder: 1, dayId: otherDay.id }]), "day_not_found");
+      await expectError(setDisplayOrders(db, teacher, occasionId, [{ presentationId: ps[0].id, displayOrder: 1, dayId: 0 }]), "invalid_input");
+    });
+  });
+
+  it("動かせない行（発表中・発表済み）の日は変えられない", async () => {
+    await inTransaction(async (db) => {
+      const { occasionId, ps, day1, day2 } = await twoDays(db, 9944, [null, null]);
+      await setDisplayOrders(db, teacher, occasionId, [{ presentationId: ps[0].id, displayOrder: 1, dayId: day1.id }, { presentationId: ps[1].id, displayOrder: 2, dayId: day1.id }]);
+      await setCurrentPresentation(db, teacher, occasionId, ps[0].id);
+      await expectError(setDisplayOrders(db, teacher, occasionId, [{ presentationId: ps[0].id, displayOrder: 1, dayId: day2.id }]), "presentation_locked");
+      // 同じ日を送るのは通る（SC-08 が全行を送る場合）。
+      await setDisplayOrders(db, teacher, occasionId, [{ presentationId: ps[0].id, displayOrder: 1, dayId: day1.id }]);
+    });
+  });
+});
+
 describeDb("setCurrentPresentation（発表中の切り替え・SC-07）", () => {
   it("切り替え、null で空に戻せる。同じ値でも成功する", async () => {
     await inTransaction(async (db) => {
@@ -230,6 +307,33 @@ describeDb("getTimetable（SC-07・SC-08 の表示）", () => {
       await db.fiscalYear.update({ where: { id: yearId }, data: { isArchived: true } });
       await expect(getTimetable(db, me, occasionId)).rejects.toMatchObject({ code: "occasion_not_found" });
       expect((await getTimetable(db, teacher, occasionId)).rows).toHaveLength(2);
+    });
+  });
+
+  it("日ごとの設定から時刻を計算して返す。発表順が未設定の行と、設定が未設定の日には時刻を付けない。日は日付の早い順（日付なしは最後）", async () => {
+    await inTransaction(async (db) => {
+      const { occasionId, ps } = await setup(db, 9945, [null, null, null, null]);
+      const day1 = await db.eventDay.findFirstOrThrow({ where: { eventOccasionId: occasionId } });
+      await updateEventDay(db, teacher, day1.id, { eventDate: "2026-12-19" });
+      const day2 = await addEventDay(db, teacher, occasionId, { eventDate: "2026-12-18" });
+      await setDaySchedule(db, teacher, day2.id, { startTime: "09:15", teamDurationMin: 15, breaks: [{ afterPosition: 1, durationMin: 10 }] });
+      await setDisplayOrders(db, teacher, occasionId, [
+        { presentationId: ps[0].id, displayOrder: 1, dayId: day2.id },
+        { presentationId: ps[1].id, displayOrder: 2, dayId: day2.id },
+        { presentationId: ps[2].id, displayOrder: 3, dayId: day1.id },
+      ]);
+      const result = await getTimetable(db, teacher, occasionId);
+      // 日は日付の早い順：day2（12/18）→ day1（12/19）。
+      expect(result.days.map((d) => d.id)).toEqual([day2.id, day1.id]);
+      expect(result.days[0]).toMatchObject({ startTime: "09:15", teamDurationMin: 15, breaks: [{ afterPosition: 1, durationMin: 10 }], scheduledBreaks: [{ afterPosition: 1, startTime: "09:30", endTime: "09:40" }] });
+      expect(result.days[1]).toMatchObject({ startTime: null, teamDurationMin: null, breaks: [], scheduledBreaks: null });
+      const times = result.rows.map((r) => [r.presentationId, r.dayId, r.startTime, r.endTime]);
+      expect(times).toEqual([
+        [ps[0].id, day2.id, "09:15", "09:30"],
+        [ps[1].id, day2.id, "09:40", "09:55"],
+        [ps[2].id, day1.id, null, null],
+        [ps[3].id, null, null, null],
+      ]);
     });
   });
 

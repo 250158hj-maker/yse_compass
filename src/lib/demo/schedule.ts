@@ -8,7 +8,8 @@
 //   (チームの枠の長さ = 一律の発表時間、休憩の枠の長さ = その休憩の長さ)
 // 枠が持っている startTime と、チームの枠の durationMin は読まない(導出で上書きする)。
 //
-// 正典との関係:時刻枠の中身(開始時刻・所要時間をどう持つか)は未決 H-20。ここはその一つの答えを先に描いている。
+// 正典との関係:時刻枠は日の属性で、各チームの時刻は日ごとの設定と発表順から計算する(H-20 の決着:decisions.md 2026-12-20)。
+// 本番の計算は lib/timetable-schedule.ts にある。ここは、モックの仮の画面のための、1 日分だけの形の計算。
 
 import { minutesToTime, timeToMinutes } from "@/lib/demo/clock";
 import type { TimetableSlot } from "@/lib/types";

@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import { EVENT_DAYS_SELECT } from "@/lib/data/event-days";
 import { isId } from "@/lib/ids";
 import { renderSummaryBooklet, type BookletTeam } from "@/lib/pdf/summary-booklet";
 import type { Actor } from "@/lib/data/years";
@@ -29,7 +30,7 @@ export type BookletPlanItem = { teamId: number; teamName: string; workTitle: str
 
 export type BookletPlan = { included: BookletPlanItem[]; skipped: BookletPlanItem[] };
 
-type Loaded = { plan: BookletPlan; teams: Map<number, BookletTeam>; fileName: string; fiscalYear: number; eventDate: Date | null };
+type Loaded = { plan: BookletPlan; teams: Map<number, BookletTeam>; fileName: string; fiscalYear: number; eventDates: Date[] };
 
 function compareTeamName(a: string, b: string) {
   return a.localeCompare(b, "ja");
@@ -49,7 +50,7 @@ function byBookletOrder(a: BookletPlanItem, b: BookletPlanItem) {
 async function load(db: Db, actor: Actor, occasionId: number, withContent: boolean): Promise<Loaded> {
   if (actor.role !== "teacher") throw new BookletError("forbidden");
   if (!isId(occasionId)) throw new BookletError("invalid_input");
-  const occasion = await db.eventOccasion.findUnique({ where: { id: occasionId }, select: { kind: true, eventDate: true, fiscalYear: { select: { year: true } } } });
+  const occasion = await db.eventOccasion.findUnique({ where: { id: occasionId }, select: { kind: true, eventDays: EVENT_DAYS_SELECT, fiscalYear: { select: { year: true } } } });
   if (!occasion) throw new BookletError("occasion_not_found");
 
   const rows = await db.presentation.findMany({
@@ -106,7 +107,8 @@ async function load(db: Db, actor: Actor, occasionId: number, withContent: boole
     teams,
     fileName,
     fiscalYear: occasion.fiscalYear.year,
-    eventDate: occasion.eventDate,
+    // 日付が空の日は出さない（日が 1 つなら空でもよい）。早い順。
+    eventDates: occasion.eventDays.flatMap((d) => (d.eventDate ? [d.eventDate] : [])),
   };
 }
 
@@ -117,7 +119,7 @@ export async function getSummaryBookletPlan(db: Db, actor: Actor, occasionId: nu
 
 export type SummaryBooklet = BookletPlan & { pdf: Buffer; pageCount: number; fileName: string };
 
-// eventDate は日付だけの列で、UTC の 0 時として読まれる。生成した日は日本時間の日付にする。
+// 開催日は日付だけの列で、UTC の 0 時として読まれる。開催日が無いときは、生成した日を日本時間の日付にする。
 function bookletDate(eventDate: Date | null) {
   const date = eventDate ?? new Date(Date.now() + 9 * 60 * 60 * 1000);
   return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
@@ -133,13 +135,14 @@ export type BookletOptions = {
 
 // 結果の欄（ファイル名・ページ数・入ったチーム・スキップしたチーム）と PDF は、同じ 1 回の読み込みから作る（04 SC-11）。ファイル名は H-50 の先行方針で仮置き。
 export async function generateSummaryBooklet(db: Db, actor: Actor, occasionId: number, options: BookletOptions): Promise<SummaryBooklet> {
-  const { plan, teams, fileName, fiscalYear, eventDate } = await load(db, actor, occasionId, true);
+  const { plan, teams, fileName, fiscalYear, eventDates } = await load(db, actor, occasionId, true);
   if (plan.included.length === 0) throw new BookletError("nothing_to_bundle");
   if (plan.skipped.length > 0 && !options.skipConfirmed) throw new BookletError("skip_not_confirmed");
   const ordered = plan.included.map((item) => teams.get(item.teamId)!);
   const { pdf, pageCount } = await renderSummaryBooklet(ordered, {
     fiscalYear,
-    date: bookletDate(eventDate),
+    date: bookletDate(eventDates[0] ?? null),
+    otherDates: eventDates.slice(1).map(bookletDate),
     departments: (options.departments ?? "").split("\n").map((line) => line.trim()).filter(Boolean),
     preface: options.preface ?? "",
   });

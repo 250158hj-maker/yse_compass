@@ -8,7 +8,7 @@ import { describeDb } from "@/test/describe-db";
 
 // DB を使うテスト。流儀は submission-matrix.test.ts と同じ（各テストはトランザクションの中で動かし、最後に取り消す）。
 
-type Db = Parameters<typeof listOccasionPresentations>[0] & Parameters<typeof setupFiscalYear>[0] & Parameters<typeof createTeam>[0] & Pick<PrismaClient, "user" | "schoolClass" | "$transaction">;
+type Db = Parameters<typeof listOccasionPresentations>[0] & Parameters<typeof setupFiscalYear>[0] & Parameters<typeof createTeam>[0] & Pick<PrismaClient, "user" | "schoolClass" | "eventDay" | "$transaction">;
 
 class Rollback extends Error {}
 
@@ -50,8 +50,9 @@ async function setup(db: Db, year: number) {
 }
 
 async function setOrder(db: Db, occasionId: number, order: Record<number, number | null>) {
+  const day = await db.eventDay.findFirstOrThrow({ where: { eventOccasionId: occasionId } });
   for (const [teamId, displayOrder] of Object.entries(order)) {
-    await db.presentation.updateMany({ where: { eventOccasionId: occasionId, teamId: Number(teamId) }, data: { displayOrder } });
+    await db.presentation.updateMany({ where: { eventOccasionId: occasionId, teamId: Number(teamId) }, data: { displayOrder, dayId: day.id } });
   }
 }
 

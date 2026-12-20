@@ -20,7 +20,7 @@ import { TimetableRow } from "./TimetableRow";
 // 出すもの: 発表順・チーム名の一覧、「発表中」の強調、「発表済み」、自チームのハイライト（生徒）。先生は、「発表中」の切り替え・発表を終える・進行を終える・当日の発表順の入れ替え。
 // 生徒の画面は、一定の間隔で読み直す（ポーリング。間隔は未決で、仮の値）。
 // 含めない:
-//   - 開始時刻・所要・休憩：H-20 が未決で、発表は発表順（整数）だけを持つ前提のため、関数が返さない（open-questions.md H-20 の先行方針）。
+//   - 開始時刻・所要・休憩と、日ごとの区切り：getTimetable は、日と計算した時刻を返す（H-20 の決着：decisions.md 2026-12-20）が、画面に出すのは Issue #494 で組む。いまは発表順だけを出す。
 //   - チームの作品名：getTimetable が返さない。
 //   - 開始前の「まだ始まっていません」の帯・次の工程の導線：モックのデモの流れのための部品（実装には置かない）。
 // 先生の「編集する」は、SC-08 の置き換えまで、モックの編集画面へ向かう。
@@ -72,7 +72,7 @@ export default async function TimetablePage({ params }: { params: Promise<{ anno
           <EmptyState message="発表するチームがまだ登録されていません。" />
         </div>
       ) : isTeacher ? (
-        <TeacherTimetable occasionId={occasion.id} rows={timetable.rows} currentPresentationId={timetable.occasion.currentPresentationId} />
+        <TeacherTimetable occasionId={occasion.id} rows={timetable.rows} dayCount={timetable.days.length} currentPresentationId={timetable.occasion.currentPresentationId} />
       ) : (
         <>
           <TimetablePoller intervalMs={POLL_INTERVAL_MS} />

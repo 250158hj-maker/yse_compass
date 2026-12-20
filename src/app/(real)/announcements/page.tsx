@@ -7,7 +7,7 @@ import { PhaseBadge, Badge } from "@/components/ui/Badge";
 import { requireSessionUser } from "@/lib/auth/session";
 import { getCurrentYearOccasions } from "@/lib/data/occasions";
 import { getSubmissionSummaries } from "@/lib/data/submission-summary";
-import { formatOccasionDate } from "@/lib/format";
+import { formatOccasionDates } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 import { SUBMISSION_SUMMARY_HINT, submissionSummaryText } from "@/lib/submission-summary-text";
 import type { AnnouncementPhase } from "@/lib/types";
@@ -84,7 +84,7 @@ export default async function AnnouncementsPage() {
                     <CalendarIcon />
                     <span className="sr-only">開催日</span>
                   </dt>
-                  <dd>{o.eventDate ? formatOccasionDate(o.eventDate) : "未定"}</dd>
+                  <dd>{formatOccasionDates(o.eventDays)}</dd>
                 </div>
               </dl>
               {summaries?.some((s) => s.occasionId === o.id) && (

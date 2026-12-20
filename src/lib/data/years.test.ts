@@ -56,15 +56,16 @@ describeDb("setupFiscalYear（requirements.md §3-1・decisions.md 2026-11-02 �
     });
   });
 
-  it("発表会は企画→設計→試作→最終の順で 4 件。日程は未設定・非公開・いま発表中は無し", async () => {
+  it("発表会は企画→設計→試作→最終の順で 4 件。日は 1 つずつで日付は未設定・非公開・いま発表中は無し", async () => {
     await inTransaction(async (db) => {
       const { id } = await setupFiscalYear(db, teacher, { year: 9002, classNames });
-      const occasions = await db.eventOccasion.findMany({ where: { fiscalYearId: id } });
+      const occasions = await db.eventOccasion.findMany({ where: { fiscalYearId: id }, include: { eventDays: true } });
       // 並びは id の昇順に頼らず、種別の並び（EVENT_KINDS）で比べる。
       const kinds = occasions.map((o) => o.kind).sort((a, b) => EVENT_KINDS.indexOf(a as never) - EVENT_KINDS.indexOf(b as never));
       expect(kinds).toEqual([...EVENT_KINDS]);
       for (const o of occasions) {
-        expect(o.eventDate).toBeNull();
+        // 発表会は日を 1 つ以上持つ（decisions.md 2026-12-20）。セットアップは、日付が空の日を 1 つ作る。
+        expect(o.eventDays).toEqual([expect.objectContaining({ eventDate: null, startTime: null, teamDurationMin: null })]);
         expect(o.isPublished).toBe(false);
         expect(o.currentPresentationId).toBeNull();
       }
@@ -393,6 +394,7 @@ const OUTSIDE_TX_YEARS = [1791, 1792];
 async function deleteOutsideTxYears() {
   const ids = (await prisma.fiscalYear.findMany({ where: { year: { in: OUTSIDE_TX_YEARS } }, select: { id: true } })).map((y) => y.id);
   await prisma.materialSlot.deleteMany({ where: { eventOccasion: { fiscalYearId: { in: ids } } } });
+  await prisma.eventDay.deleteMany({ where: { eventOccasion: { fiscalYearId: { in: ids } } } });
   await prisma.eventOccasion.deleteMany({ where: { fiscalYearId: { in: ids } } });
   await prisma.schoolClass.deleteMany({ where: { fiscalYearId: { in: ids } } });
   await prisma.fiscalYear.deleteMany({ where: { id: { in: ids } } });

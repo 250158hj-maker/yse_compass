@@ -81,7 +81,7 @@ describeDb("資料枠・日程の Server Action", () => {
       expect(await setOccasionPublishedAction(occasionId, true)).toEqual({ ok: false, code: "forbidden" });
       expect((await db.eventOccasion.findUniqueOrThrow({ where: { id: occasionId } })).isPublished).toBe(false);
       expect(await db.materialSlot.count({ where: { eventOccasionId: occasionId } })).toBe(2);
-      expect((await db.eventOccasion.findUniqueOrThrow({ where: { id: occasionId } })).eventDate).toBeNull();
+      expect((await db.eventDay.findFirstOrThrow({ where: { eventOccasionId: occasionId } })).eventDate).toBeNull();
     });
   });
 

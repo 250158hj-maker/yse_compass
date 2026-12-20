@@ -5,7 +5,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialLink } from "@/components/ui/MaterialLink";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import type { TeamOccasionStatus } from "@/lib/data/team-occasions";
-import { formatDateTime, formatOccasionDate } from "@/lib/format";
+import { formatDateTime, formatOccasionDates } from "@/lib/format";
 import type { AnnouncementPhase } from "@/lib/types";
 import { isValidUrl } from "@/lib/url";
 
@@ -27,7 +27,7 @@ export function OccasionStatusSection({ teamId, occasions }: { teamId: number; o
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <PhaseBadge phase={o.kind as AnnouncementPhase} />
                 <span className="font-medium text-slate-900">{o.kind}発表会</span>
-                <span className="text-sm text-slate-500">{o.eventDate ? formatOccasionDate(o.eventDate) : "未定"}</span>
+                <span className="text-sm text-slate-500">{formatOccasionDates(o.eventDays)}</span>
                 {o.submissions && !o.isPublished && <Badge tone="slate">公開前</Badge>}
                 <div className="ml-auto flex items-center gap-2">
                   {o.submissions &&

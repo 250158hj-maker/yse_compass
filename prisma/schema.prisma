@@ -128,12 +128,12 @@ model EventOccasion {
   id                    Int       @id @default(autoincrement())
   fiscalYearId          Int       @map("fiscal_year_id")
   kind                  String    @db.VarChar
-  eventDate             DateTime? @map("event_date") @db.Date
   isPublished           Boolean   @default(false) @map("is_published")
   currentPresentationId Int?      @map("current_presentation_id")
 
   fiscalYear          FiscalYear     @relation(fields: [fiscalYearId], references: [id])
   materialSlots       MaterialSlot[]
+  eventDays           EventDay[]
   presentations       Presentation[] @relation("EventPresentations")
   summaries           Summary[]
   // 複合FK：event_occasions(current_presentation_id, id) → presentations(id, event_occasion_id)
@@ -143,6 +143,44 @@ model EventOccasion {
   currentPresentation Presentation?  @relation("CurrentPresentationFK", fields: [currentPresentationId, id], references: [id, eventOccasionId], onUpdate: NoAction)
 
   @@map("event_occasions")
+}
+
+/// 発表会の開催日（「日」）。発表会は 1 つ以上の日を持つ（decisions.md 2026-12-20）。
+/// 開催日の日付・時刻の設定（開始時刻・1 チームの持ち時間・休憩）は日が持つ。各チームの時刻は設定と発表順から計算し、保存しない。
+/// 対応する語彙：glossary.md §2 日
+model EventDay {
+  id              Int       @id @default(autoincrement())
+  eventOccasionId Int       @map("event_occasion_id")
+  /// 日付だけを持つ（タイムゾーンを持たない）。日が 1 つなら未設定でもよい。2 つ以上なら、どの日にも入れて、同じ日付は置かない（アプリ層で守る）
+  eventDate       DateTime? @map("event_date") @db.Date
+  /// 最初の発表の開始時刻（日本時間の時刻だけ）。未設定なら、その日の時刻は出さない
+  startTime       DateTime? @map("start_time") @db.Time(0)
+  /// 1 チームの持ち時間（分）。その日の全チームで同じ。未設定なら、その日の時刻は出さない
+  teamDurationMin Int?      @map("team_duration_min")
+
+  eventOccasion EventOccasion  @relation(fields: [eventOccasionId], references: [id])
+  breaks        EventDayBreak[]
+  presentations Presentation[]
+
+  // 複合FKの受け口：presentations(day_id, event_occasion_id) → event_days(id, event_occasion_id)。
+  // 発表は、自分の発表会の日しか指せない（event_occasions.current_presentation_id と同じ形：decisions.md 2026-09-21）
+  @@unique([id, eventOccasionId])
+  // 同じ発表会の中で同じ日付を置かない。日付が空の日は NULL どうしなので重ならない（PostgreSQL の既定）
+  @@unique([eventOccasionId, eventDate])
+  @@map("event_days")
+}
+
+/// 日の休憩：その日の何番目の発表のあとに、何分。0 個以上。「何番目」は並べたときの位置で、発表順の数字ではない（decisions.md 2026-12-20 ③）
+model EventDayBreak {
+  id            Int @id @default(autoincrement())
+  eventDayId    Int @map("event_day_id")
+  afterPosition Int @map("after_position")
+  durationMin   Int @map("duration_min")
+
+  eventDay EventDay @relation(fields: [eventDayId], references: [id], onDelete: Cascade)
+
+  @@unique([eventDayId, afterPosition])
+  @@map("event_day_breaks")
 }
 
 /// 対応する語彙：glossary.md §2 資料枠
@@ -232,9 +270,14 @@ model Presentation {
   teamId          Int  @map("team_id")
   eventOccasionId Int  @map("event_occasion_id")
   displayOrder    Int? @map("display_order")
+  dayId           Int? @map("day_id")
 
   team          Team               @relation(fields: [teamId], references: [id])
   eventOccasion EventOccasion      @relation("EventPresentations", fields: [eventOccasionId], references: [id])
+  // 複合FK：presentations(day_id, event_occasion_id) → event_days(id, event_occasion_id)。発表は、自分の発表会の日しか指せない。
+  // 発表順を設定した発表は、どれか 1 つの日に入る（CHECK：手書きマイグレーションで付与）。
+  // onDelete / onUpdate: NoAction — 発表が入っている日は消せない（アプリ層で断り、DB でも守る）。複合FKなので SetNull は使えない（event_occasion_id は NOT NULL）
+  day           EventDay?          @relation(fields: [dayId, eventOccasionId], references: [id, eventOccasionId], onDelete: NoAction, onUpdate: NoAction)
   comments      Comment[]
   likes         PresentationLike[]
   // EventOccasion.currentPresentationId からの複合FKの受け口。リストで宣言する理由は

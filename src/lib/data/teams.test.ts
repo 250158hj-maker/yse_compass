@@ -8,7 +8,7 @@ import { describeDb } from "@/test/describe-db";
 // DB を使うテスト。流儀は auth/callbacks.test.ts と同じ（各テストはトランザクションの中で動かし、最後に取り消す）。
 // DB が失敗すると PostgreSQL はそのトランザクションを中止するので、DB のエラーを期待する検証は各テストの最後に置く。
 
-type Db = Parameters<typeof listClassOptions>[0] & Pick<PrismaClient, "eventOccasion" | "presentation">;
+type Db = Parameters<typeof listClassOptions>[0] & Pick<PrismaClient, "eventOccasion" | "presentation" | "work">;
 
 class Rollback extends Error {}
 

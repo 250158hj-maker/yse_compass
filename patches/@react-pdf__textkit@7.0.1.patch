@@ -1,0 +1,14 @@
+diff --git a/lib/textkit.js b/lib/textkit.js
+index 7bfe0d9a119a8bd1ec98ff0f4827bd6cb3a967a4..a913c05a3abbed6dbacea35293e4a7f93cdffeb0 100644
+--- a/lib/textkit.js
++++ b/lib/textkit.js
+@@ -2705,7 +2705,8 @@ const getNodes = (attributedString, { align }, options) => {
+     const result = syllables.reduce((acc, s, index) => {
+         const width = advanceWidthBetween(start, start + s.length, attributedString);
+         if (s.trim() === '') {
+-            const stretch = (width * opts.width) / opts.stretch;
++            // YSE Compass のパッチ：両端揃えのとき、空の音節（日本語の文字の間の切れ目）にも小さな伸びを持たせる。空白だけが伸びる元の計算だと、日本語と英単語が混ざる段落で、空白の位置で早く改行して語の間が大きく空く（#505）。
++            const stretch = s === '' && align === 'justify' ? 0.3 : (width * opts.width) / opts.stretch;
+             const shrink = (width * opts.width) / opts.shrink;
+             const end = start + s.length;
+             // Add glue node. Glue nodes are used to fill the space between words.

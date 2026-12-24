@@ -122,7 +122,6 @@ export function RosterClient({ teachers, candidates }: { teachers: Teacher[]; ca
         pending={pending}
         error={notice?.tone === "danger" ? notice.text : null}
         title={`${removing?.name ?? ""}さんの先生の登録を解除しますか？`}
-        description={`${removing?.email ?? ""}。あとで登録し直せます。`}
         confirmLabel="登録を解除する"
       />
     </>

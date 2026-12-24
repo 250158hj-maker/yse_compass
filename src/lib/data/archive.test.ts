@@ -69,8 +69,13 @@ async function setup(db: Db) {
   const unset = await team("未設定", "unset");
   const ng = await team("拒否", "rejected");
   await db.teamMember.update({ where: { id: ok.members[0].id }, data: { userId: Number(own.userId) } });
+  // それぞれ、許可していないチーム（未設定・拒否）に入っている生徒。
+  const unsetMember = await user("unset-member", "student");
+  const ngMember = await user("ng-member", "student");
+  await db.teamMember.update({ where: { id: unset.members[0].id }, data: { userId: Number(unsetMember.userId) } });
+  await db.teamMember.update({ where: { id: ng.members[0].id }, data: { userId: Number(ngMember.userId) } });
   const archive = () => db.fiscalYear.update({ where: { id: year.id }, data: { isArchived: true } });
-  return { yearId: year.id, ok, unset, ng, teacher, own, other, archive };
+  return { yearId: year.id, ok, unset, ng, teacher, own, other, unsetMember, ngMember, archive };
 }
 
 const notFound = (promise: Promise<unknown>) => expect(promise).rejects.toMatchObject({ name: "ArchiveError", code: "not_found" });
@@ -110,6 +115,34 @@ describeDb("アーカイブの読み取り（#406）", () => {
       expect(seen.occasions[0].comments.map((c) => [c.authorName, c.body])).toEqual([["teacher", "感想"]]);
       for (const actor of [s.teacher, s.own]) {
         expect((await getArchivedWork(db, actor, s.ok.id)).occasions.map((o) => o.kind)).toEqual(["試作", "最終"]);
+      }
+    });
+  });
+
+  it("「許可」でない作品は、そのチームの生徒が開いても返らない", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db);
+      await s.archive();
+      await notFound(getArchivedWork(db, s.unsetMember, s.unset.id));
+      await notFound(getArchivedWork(db, s.ngMember, s.ng.id));
+    });
+  });
+
+  it("ほかのチームに入っている生徒には、公開していない発表会の分を返さない", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db);
+      await s.archive();
+      expect((await getArchivedWork(db, s.unsetMember, s.ok.id)).occasions.map((o) => o.kind)).toEqual(["試作"]);
+    });
+  });
+
+  it("先生でも生徒でもない主体は、どの読み取りも断る", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db);
+      await s.archive();
+      const unknown = { userId: s.teacher.userId, role: "guest" } as unknown as typeof s.teacher;
+      for (const read of [listArchivedYears(db, unknown), listArchivedWorks(db, unknown, s.yearId), getArchivedWork(db, unknown, s.ok.id)]) {
+        await expect(read).rejects.toMatchObject({ name: "ArchiveError", code: "forbidden" });
       }
     });
   });

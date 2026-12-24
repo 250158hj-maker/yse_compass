@@ -23,7 +23,7 @@ import { SubmitCard } from "./SubmitCard";
 // 追加:
 //   - 保存できたら、カードに「提出しました。」（差し替えは「リンクを保存しました。」）を出す。水戸さんの提案（#184・2026-11-06）で、04 の SC-09 には書かれていない。04 への追記は別の PR。
 // 含めない:
-//   - 「最終更新日時」の併記：締切後に差し替えたかを返す値が、関数から返らない。画面で計算しない。
+//   - 提出した日時：出すのは提出状況一覧（SC-06）だけ（decisions.md 2026-12-20）。
 //   - 年度アーカイブ後の読み取り専用：アーカイブ済み年度の発表会は、生徒には「無い」と同じ結果で返る（getOccasion の線引き）ので、この画面に来られない。
 //   - 概要の枠：listTeamSubmissions が概要枠を除いて返す。概要は SC-10 で入力する。
 // 入口：04 では SC-02（ホーム）に集約されている。ホームの資料枠のカードの「プレゼン資料を提出」ボタンから来る（SC-02 を本実装に置き換えた PR で足した）。
@@ -107,7 +107,7 @@ export default async function SubmitPage({ params }: { params: Promise<{ announc
                 // テンプレート参照は、書くときに http(s) だけを受けている（slots.ts）が、リンクにする前にもう一度確かめる。
                 templateUrl: s.templateUrl && isValidUrl(s.templateUrl) ? s.templateUrl : null,
                 submission: s.submission
-                  ? { url: s.submission.url, openUrl: isValidUrl(s.submission.url) ? s.submission.url : null, firstSubmittedText: formatDateTime(s.submission.firstSubmittedAt.toISOString()), isLate: s.submission.isLate }
+                  ? { url: s.submission.url, openUrl: isValidUrl(s.submission.url) ? s.submission.url : null, isLate: s.submission.isLate }
                   : null,
                 warnLate: s.warnLate,
               }}

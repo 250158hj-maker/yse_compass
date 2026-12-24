@@ -34,7 +34,7 @@ export type OwnSlot = {
   warnLate: boolean;
   firstSubmittedAt: Date | null;
   lastSubmittedAt: Date | null;
-  // 締切後に差し替えがあった（最終更新日時を添える。requirements.md §3-5）。
+  // 締切後に差し替えがあった（いまは画面に出していない：decisions.md 2026-12-20）。
   showLastUpdated: boolean;
 };
 

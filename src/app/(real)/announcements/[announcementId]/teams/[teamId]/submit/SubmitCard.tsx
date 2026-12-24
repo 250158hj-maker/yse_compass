@@ -18,7 +18,7 @@ export type SlotView = {
   isRequired: boolean;
   deadlineText: string | null;
   templateUrl: string | null;
-  submission: { url: string; openUrl: string | null; firstSubmittedText: string; isLate: boolean } | null;
+  submission: { url: string; openUrl: string | null; isLate: boolean } | null;
   // 未提出で、いま提出すると遅延になる（関数が返す値）。
   warnLate: boolean;
 };
@@ -80,14 +80,11 @@ export function SubmitCard({ teamId, slot }: { teamId: number; slot: SlotView })
             }}
           />
         </FormField>
-        {slot.submission && (
-          <p className="mb-3 flex flex-wrap items-center gap-x-3 text-xs text-slate-400">
-            初回提出 {slot.submission.firstSubmittedText}
-            {slot.submission.openUrl && (
-              <MaterialLink href={slot.submission.openUrl} className="text-brand-600 hover:underline">
-                提出中の資料を開く
-              </MaterialLink>
-            )}
+        {slot.submission?.openUrl && (
+          <p className="mb-3 text-xs">
+            <MaterialLink href={slot.submission.openUrl} className="text-brand-600 hover:underline">
+              提出中の資料を開く
+            </MaterialLink>
           </p>
         )}
         {slot.warnLate && (

@@ -5,7 +5,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialLink } from "@/components/ui/MaterialLink";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import type { TeamOccasionStatus } from "@/lib/data/team-occasions";
-import { formatDateTime, formatOccasionDates } from "@/lib/format";
+import { formatOccasionDates } from "@/lib/format";
 import type { AnnouncementPhase } from "@/lib/types";
 import { isValidUrl } from "@/lib/url";
 
@@ -61,10 +61,6 @@ export function OccasionStatusSection({ teamId, occasions }: { teamId: number; o
                               資料を開く
                             </MaterialLink>
                           )}
-                          <span className="text-xs text-slate-400">
-                            {formatDateTime(slot.firstSubmittedAt.toISOString())}
-                            {slot.showLastUpdated && `(最終更新 ${formatDateTime(slot.lastSubmittedAt.toISOString())})`}
-                          </span>
                         </>
                       )}
                     </li>

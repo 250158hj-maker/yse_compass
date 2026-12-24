@@ -132,15 +132,15 @@ function MemberRow({ member, teamId, isLeader, candidates }: { member: Member; t
             <input
               autoFocus
               aria-label={`${member.name} の氏名`}
-              className={`${fieldClassName} min-w-0 max-w-xs flex-1`}
+              className={`${fieldClassName} min-w-0 max-w-xs`}
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
             <input
               type="email"
               aria-label={`${member.name} のメールアドレス`}
-              placeholder="メールアドレス（任意）"
-              className={`${fieldClassName} min-w-0 max-w-xs flex-1`}
+              placeholder="メール（任意）"
+              className={`${fieldClassName} min-w-0 max-w-xs`}
               value={rosterEmail}
               onChange={(e) => setRosterEmail(e.target.value)}
             />
@@ -169,7 +169,8 @@ function MemberRow({ member, teamId, isLeader, candidates }: { member: Member; t
           aria-controls={menuId}
           disabled={editing}
           onClick={() => setOpen((v) => !v)}
-          className="relative h-9 w-9 shrink-0 rounded-md text-brand-600 hover:bg-slate-50 disabled:opacity-40"
+          // 直している間は押せないので、隠して欄に幅を回す（閉じるのは「やめる」と Esc）。
+          className={`relative h-9 w-9 shrink-0 rounded-md text-brand-600 hover:bg-slate-50 ${editing ? "hidden" : ""}`}
         >
           <span aria-hidden="true" className={`absolute left-2 top-[11px] h-0.5 w-5 bg-current transition-transform duration-300 motion-reduce:transition-none ${open ? "translate-y-[7px] rotate-45" : ""}`} />
           <span aria-hidden="true" className={`absolute left-2 top-[18px] h-0.5 w-5 bg-current transition-opacity duration-200 motion-reduce:transition-none ${open ? "opacity-0" : ""}`} />

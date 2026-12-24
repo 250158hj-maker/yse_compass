@@ -301,10 +301,11 @@ function AddMemberForm({ teamId }: { teamId: number }) {
       }}
     >
       <FormField label="メンバーを足す" htmlFor="new-member" hint="足したメンバーは、削除もほかのチームへの移動もできません。">
-        <div className="flex gap-2">
+        {/* チーム詳細では右の列に入って幅が狭いので、縦に並べる（横に並べると、メール欄の案内が切れる）。 */}
+        <div className="flex flex-col gap-2">
           <input id="new-member" ref={inputRef} className={fieldClassName} value={name} onChange={(e) => setName(e.target.value)} />
-          <input type="email" aria-label="足すメンバーのメールアドレス" placeholder="メールアドレス（任意）" className={fieldClassName} value={email} onChange={(e) => setEmail(e.target.value)} />
-          <Button type="submit" className="shrink-0 whitespace-nowrap" disabled={pending || name.trim() === ""}>
+          <input type="email" aria-label="足すメンバーのメールアドレス" placeholder="メール（任意）" className={fieldClassName} value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Button type="submit" className="self-start whitespace-nowrap" disabled={pending || name.trim() === ""}>
             足す
           </Button>
         </div>

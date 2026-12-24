@@ -1,5 +1,5 @@
 // Issue #513 の測定。seed.mjs の DB につないで起動した本番ビルドに、サインイン済みの Cookie を作って当てる。
-// 実行: LOAD_DATABASE_URL=… LOAD_AUTH_SECRET=… node scripts/load/measure.mjs booklet|view [http://127.0.0.1:3100]
+// 実行: LOAD_DATABASE_URL=… LOAD_AUTH_SECRET=… node scripts/load/measure.mjs booklet|view [http://127.0.0.1:3100]（当てる先は 127.0.0.1 か localhost だけ）
 // LOAD_AUTH_SECRET は測定用のサーバーに渡す AUTH_SECRET と同じ値。本番の AUTH_SECRET は使わない。
 // サーバーは本番ビルドを次の形で起こす（ほかの値は .env のまま）。2 コアに絞るときは、前に taskset -c 0,1 を付ける。
 //   DATABASE_URL=$LOAD_DATABASE_URL AUTH_SECRET=$LOAD_AUTH_SECRET AUTH_TRUST_HOST=true AUTH_URL=http://127.0.0.1:3100 pnpm exec next start -H 127.0.0.1 -p 3100
@@ -18,6 +18,11 @@ if (!url || !secret || !["booklet", "view"].includes(mode)) {
 }
 assertSafeName(databaseNameOf(url), "_load");
 assertLocal(url, "測定");
+// 同時 120 件を送るので、当てる先も自分の PC（またはサーバー自身）に限る。
+if (!["127.0.0.1", "localhost"].includes(new URL(base).hostname)) {
+  console.error("当てる先は 127.0.0.1 か localhost にする");
+  process.exit(1);
+}
 
 const db = new pg.Client({ connectionString: url });
 await db.connect();

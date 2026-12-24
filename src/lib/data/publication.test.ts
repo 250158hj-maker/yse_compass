@@ -7,7 +7,7 @@ import { describeDb } from "@/test/describe-db";
 
 // 流儀は teams.test.ts と同じ（各テストはトランザクションの中で動かし、最後に取り消す）。
 
-type Db = Parameters<typeof setPublicationConsent>[0] & Parameters<typeof createTeam>[0] & Pick<PrismaClient, "eventDay">;
+type Db = Parameters<typeof setPublicationConsent>[0] & Parameters<typeof createTeam>[0] & Pick<PrismaClient, "eventDay" | "schoolClass">;
 
 class Rollback extends Error {}
 
@@ -84,6 +84,35 @@ describeDb("setPublicationConsent（#407）", () => {
       }
       await expectError(setPublicationConsent(db, s.leader, s.teamId, "unset", onDay), "PublicationError", "invalid_input");
       expect((await stored(db, s.teamId)).publicationConsent).toBe("unset");
+    });
+  });
+
+  it("別のチームのリーダーは、設定も読み取りもできない", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db);
+      const klass = await db.schoolClass.findFirstOrThrow({ where: { fiscalYearId: s.yearId } });
+      const team = await createTeam(db, s.teacher, { classId: klass.id, name: "別のチーム", members: ["別の代表"], leaderIndex: 0 });
+      await db.teamMember.update({ where: { id: team.members[0].id }, data: { userId: Number(s.outsider.userId) } });
+      await expectError(setPublicationConsent(db, s.outsider, s.teamId, "approved", onDay), "PublicationError", "forbidden");
+      await expectError(getPublicationConsent(db, s.outsider, s.teamId), "PublicationError", "forbidden");
+    });
+  });
+
+  it("リーダーのメンバー行がアカウントに結ばれていないチームは、生徒はだれも設定できない", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db);
+      await db.teamMember.updateMany({ where: { teamId: s.teamId, userId: Number(s.leader.userId) }, data: { userId: null } });
+      for (const actor of [s.leader, s.member]) {
+        await expectError(setPublicationConsent(db, actor, s.teamId, "approved", onDay), "PublicationError", "forbidden");
+      }
+    });
+  });
+
+  it("年度をアーカイブしたあとは、リーダーは読み取りもできない", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db);
+      await db.fiscalYear.update({ where: { id: s.yearId }, data: { isArchived: true } });
+      await expectError(getPublicationConsent(db, s.leader, s.teamId), "PublicationError", "team_not_found");
     });
   });
 

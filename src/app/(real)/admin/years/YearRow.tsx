@@ -7,7 +7,6 @@ import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { InlineNotice } from "@/components/ui/InlineNotice";
 import { setYearArchivedAction } from "@/lib/actions/years";
-import { useTransitionNudge } from "@/lib/use-transition-nudge";
 import { EditYearForm } from "./EditYearForm";
 import { useYearAction } from "./use-year-action";
 
@@ -16,7 +15,6 @@ import { useYearAction } from "./use-year-action";
 // 【編集】は、誤って登録した年度の数字・クラス名の訂正と、チームの無いクラスの削除（年度の削除は持たない）。
 export function YearRow({ id, year, isArchived, classes }: { id: number; year: number; isArchived: boolean; classes: { id: number; name: string; teamCount: number }[] }) {
   const { run, pending, error } = useYearAction();
-  useTransitionNudge(pending); // 解除は確認の小窓を出さないので、ここでも要る
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(false);
 

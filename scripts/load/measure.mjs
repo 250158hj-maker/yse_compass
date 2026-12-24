@@ -1,6 +1,9 @@
 // Issue #513 の測定。seed.mjs の DB につないで起動した本番ビルドに、サインイン済みの Cookie を作って当てる。
 // 実行: LOAD_DATABASE_URL=… LOAD_AUTH_SECRET=… node scripts/load/measure.mjs booklet|view [http://127.0.0.1:3100]
 // LOAD_AUTH_SECRET は測定用のサーバーに渡す AUTH_SECRET と同じ値。本番の AUTH_SECRET は使わない。
+// サーバーは本番ビルドを次の形で起こす（ほかの値は .env のまま）。2 コアに絞るときは、前に taskset -c 0,1 を付ける。
+//   DATABASE_URL=$LOAD_DATABASE_URL AUTH_SECRET=$LOAD_AUTH_SECRET AUTH_TRUST_HOST=true AUTH_URL=http://127.0.0.1:3100 pnpm exec next start -H 127.0.0.1 -p 3100
+// AUTH_TRUST_HOST が無いか、AUTH_URL が https のままだと、サインインが通らない。
 // booklet の 1 回目を「起動直後」の値にするには、サーバーを起こし直してから、ほかより先に流す。
 
 import { encode } from "next-auth/jwt";
@@ -31,8 +34,8 @@ async function get(path, headers, expect) {
   const res = await fetch(base + path, { headers, redirect: "manual" });
   const body = await res.text();
   const ms = performance.now() - started;
-  // 画面は、エラーの表示でも 200 になりうるので、出るはずの文字も確かめる。
-  const ok = res.status === 200 && (!expect || body.includes(expect)) && !body.includes("画面を表示できませんでした");
+  // ログイン画面への移動も、サーバー側のエラーも、状態は 200 のことがある。本文に残る印と、出るはずの文字で見分ける。
+  const ok = res.status === 200 && (!expect || body.includes(expect)) && !body.includes("NEXT_REDIRECT") && !body.includes("$RX(");
   return { ms, ok, status: res.status, size: body.length };
 }
 

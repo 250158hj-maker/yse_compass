@@ -308,7 +308,6 @@ export function CommentSection({ teamId, occasionId, data }: { teamId: number; o
         pending={pending}
         error={error}
         title="このコメントを削除しますか？"
-        description="元に戻せません。返信は残ります。"
         confirmLabel="削除する"
         confirmVariant="danger"
       />

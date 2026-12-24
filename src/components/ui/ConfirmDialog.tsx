@@ -13,8 +13,8 @@ type Props = {
   pending: boolean;
   error: string | null;
   title: string;
-  // 「何が起きるか」と「戻せるか」だけを書く。
-  description: string;
+  // 「何が起きるか」と「戻せるか」だけを書く。題とボタンで足りるときは渡さない。
+  description?: string;
   // 何をするかまで書く（「解除する」ではなく「登録を解除する」）。
   confirmLabel: string;
   // danger は、消したら戻せない操作だけ。
@@ -56,13 +56,15 @@ function OpenConfirmDialog({ onClose, onConfirm, pending, error, title, descript
   const buttonClassName = "whitespace-nowrap aria-disabled:cursor-not-allowed aria-disabled:opacity-60";
 
   return (
-    <Modal onClose={cancel} title={title} describedBy={descriptionId}>
-      <p id={descriptionId} className="break-words text-sm text-slate-600">
-        {description}
-      </p>
+    <Modal onClose={cancel} title={title} describedBy={description ? descriptionId : undefined}>
+      {description && (
+        <p id={descriptionId} className="break-words text-sm text-slate-600">
+          {description}
+        </p>
+      )}
       {/* 長い文を動かして読む間も、失敗の理由とボタンは下に見えたままにする。 */}
       <div
-        className="sticky bottom-0 bg-white pb-6 pt-5"
+        className={`sticky bottom-0 bg-white pb-6 ${description ? "pt-5" : "pt-1"}`}
         // 開くボタンで Enter を押し続けたとき、移ったフォーカスの先のボタンが続けて押されるのを防ぐ。
         onKeyDown={(e) => {
           if (e.key === "Enter" && e.repeat) e.preventDefault();

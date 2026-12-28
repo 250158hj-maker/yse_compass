@@ -132,15 +132,15 @@ function MemberRow({ member, teamId, isLeader, candidates }: { member: Member; t
             <input
               autoFocus
               aria-label={`${member.name} の氏名`}
-              className={`${fieldClassName} min-w-0 max-w-xs flex-1`}
+              className={`${fieldClassName} min-w-0 max-w-xs`}
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
             <input
               type="email"
               aria-label={`${member.name} のメールアドレス`}
-              placeholder="メールアドレス（任意）"
-              className={`${fieldClassName} min-w-0 max-w-xs flex-1`}
+              placeholder="メール（任意）"
+              className={`${fieldClassName} min-w-0 max-w-xs`}
               value={rosterEmail}
               onChange={(e) => setRosterEmail(e.target.value)}
             />
@@ -169,7 +169,8 @@ function MemberRow({ member, teamId, isLeader, candidates }: { member: Member; t
           aria-controls={menuId}
           disabled={editing}
           onClick={() => setOpen((v) => !v)}
-          className="relative h-9 w-9 shrink-0 rounded-md text-brand-600 hover:bg-slate-50 disabled:opacity-40"
+          // 直している間は押せないので、隠して欄に幅を回す（閉じるのは「やめる」と Esc）。
+          className={`relative h-9 w-9 shrink-0 rounded-md text-brand-600 hover:bg-slate-50 ${editing ? "hidden" : ""}`}
         >
           <span aria-hidden="true" className={`absolute left-2 top-[11px] h-0.5 w-5 bg-current transition-transform duration-300 motion-reduce:transition-none ${open ? "translate-y-[7px] rotate-45" : ""}`} />
           <span aria-hidden="true" className={`absolute left-2 top-[18px] h-0.5 w-5 bg-current transition-opacity duration-200 motion-reduce:transition-none ${open ? "opacity-0" : ""}`} />
@@ -301,10 +302,11 @@ function AddMemberForm({ teamId }: { teamId: number }) {
       }}
     >
       <FormField label="メンバーを足す" htmlFor="new-member" hint="足したメンバーは、削除もほかのチームへの移動もできません。">
-        <div className="flex gap-2">
+        {/* チーム詳細では右の列に入って幅が狭いので、縦に並べる（横に並べると、メール欄の案内が切れる）。 */}
+        <div className="flex flex-col gap-2">
           <input id="new-member" ref={inputRef} className={fieldClassName} value={name} onChange={(e) => setName(e.target.value)} />
-          <input type="email" aria-label="足すメンバーのメールアドレス" placeholder="メールアドレス（任意）" className={fieldClassName} value={email} onChange={(e) => setEmail(e.target.value)} />
-          <Button type="submit" className="shrink-0 whitespace-nowrap" disabled={pending || name.trim() === ""}>
+          <input type="email" aria-label="足すメンバーのメールアドレス" placeholder="メール（任意）" className={fieldClassName} value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Button type="submit" className="self-start whitespace-nowrap" disabled={pending || name.trim() === ""}>
             足す
           </Button>
         </div>

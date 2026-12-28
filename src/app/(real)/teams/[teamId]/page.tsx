@@ -59,7 +59,7 @@ export default async function TeamDetailPage({ params }: { params: Promise<{ tea
             この年度はアーカイブ済みです。編集はできます。
           </InlineNotice>
         )}
-        <div className="grid gap-6 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
           {isTeacher && (
             <div className="md:col-span-2">
               <TeamInfoForm team={editable} />

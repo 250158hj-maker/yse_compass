@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -88,13 +89,20 @@ function MemberRow({ member, teamId, isLeader, candidates }: { member: Member; t
   const toggleRef = useRef<HTMLButtonElement>(null);
   const unsaved = name.trim() !== member.name || rosterEmail.trim() !== (member.rosterEmail ?? "");
 
+  // 直している間、三本線は隠れて押せず、フォーカスを受けない。先に画面へ反映してから、フォーカスを戻す。
+  function closeAndFocusToggle() {
+    flushSync(() => {
+      setOpen(false);
+      setEditing(false);
+      setLinking(false);
+    });
+    toggleRef.current?.focus();
+  }
+
   function closeAll() {
-    setOpen(false);
-    setEditing(false);
-    setLinking(false);
     setName(member.name);
     setRosterEmail(member.rosterEmail ?? "");
-    toggleRef.current?.focus();
+    closeAndFocusToggle();
   }
 
   return (
@@ -120,11 +128,7 @@ function MemberRow({ member, teamId, isLeader, candidates }: { member: Member; t
                     }
                     return rosterEmail.trim() !== (member.rosterEmail ?? "") ? setMemberEmailAction(member.id, rosterEmail.trim() || null) : { ok: true as const, data: undefined };
                   },
-                  () => {
-                    setEditing(false);
-                    setOpen(false);
-                    toggleRef.current?.focus();
-                  },
+                  closeAndFocusToggle,
                 );
               }
             }}
@@ -256,7 +260,7 @@ function MemberRow({ member, teamId, isLeader, candidates }: { member: Member; t
               ))}
             </select>
           )}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {candidates.length > 0 && (
               <Button type="submit" className="whitespace-nowrap" disabled={pending || userId === ""}>
                 結ぶ

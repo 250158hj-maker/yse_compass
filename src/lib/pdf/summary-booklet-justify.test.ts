@@ -8,7 +8,7 @@ import { readPdfText } from "@/test/pdf-text";
 const MIXED =
   "データベースには PostgreSQL を使い、Prisma を通して型の付いた形で読み書きしている。チームの中では、役割を分けながらも、すべての変更を必ず別の一人が確かめた。利用者への聞き取りを三回行い、困っていることを順番に並べて、優先するものを決めた。";
 
-// 日本語だけの段落。パッチの前後で行の切れ目が変わらないことを見る（パッチの前に取った切れ目）。
+// 日本語だけの段落の例。この段落で、パッチの前後の行の切れ目が同じことを見る（パッチの前に取った切れ目）。
 const JAPANESE_ONLY =
   "資料の提出という行為が、提出管理・発表順整理・アーカイブを副産物として成立させる。卒業制作発表会の運営を一か所にまとめ、先生と生徒の双方の負担を減らすことを目指して、三か月かけて設計と実装を進めた。チーム内では役割を分けながらも、すべての変更を別の一人が確かめる決まりにした。利用者への聞き取りを重ね、困っていることを順番に並べて、優先するものを決めた。";
 const JAPANESE_ONLY_LINES = [
@@ -56,7 +56,7 @@ it("日本語と英単語が混ざる段落で、語の間が 2 文字ぶんを�
   expect(first[0].str).toContain("データベースには PostgreSQL を使い、Prisma");
 });
 
-it("日本語だけの段落の行の切れ目は、パッチの前と変わらない", async () => {
+it("この例の日本語だけの段落では、行の切れ目がパッチの前と変わらない", async () => {
   const lines = await bodyLines({ workOverview: JAPANESE_ONLY });
   const text = lines.map((items) => items.map((i) => i.str).join(""));
   const start = text.findIndex((l) => l.startsWith("資料の提出"));

@@ -3,7 +3,7 @@
 // LOAD_AUTH_SECRET は測定用のサーバーに渡す AUTH_SECRET と同じ値。本番の AUTH_SECRET は使わない。
 // サーバーは本番ビルドを次の形で起こす（ほかの値は .env のまま）。2 コアに絞るときは、前に taskset -c 0,1 を付ける。
 //   DATABASE_URL=$LOAD_DATABASE_URL AUTH_SECRET=$LOAD_AUTH_SECRET AUTH_TRUST_HOST=true AUTH_URL=http://127.0.0.1:3100 pnpm exec next start -H 127.0.0.1 -p 3100
-// AUTH_TRUST_HOST が無いか、AUTH_URL が https のままだと、サインインが通らない。
+// AUTH_URL も AUTH_TRUST_HOST も無いか、AUTH_URL が https のままだと、サインインが通らない。
 // booklet の 1 回目を「起動直後」の値にするには、サーバーを起こし直してから、ほかより先に流す。
 
 import { encode } from "next-auth/jwt";

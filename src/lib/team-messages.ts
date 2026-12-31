@@ -11,6 +11,7 @@ const messages: Record<Code, string> = {
   team_not_found: "チームが見つかりません。画面を読み込み直してください。",
   member_not_found: "メンバーが見つかりません。画面を読み込み直してください。",
   duplicate_team_name: "同じクラスに、同じ名前のチームがあります。",
+  work_title_locked: "公開を許可した作品の作品名は、空にできません。",
   leader_not_in_team: "リーダーにできるのは、そのチームのメンバーだけです。",
   user_not_linkable: "結べるのは、生徒のアカウントだけです。画面を読み込み直してください。",
   user_already_linked: "そのアカウントは、別のメンバーに結ばれています。そのチームで解除してから結んでください。",

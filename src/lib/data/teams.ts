@@ -30,7 +30,8 @@ export type TeamErrorCode =
   | "leader_not_in_team"
   | "user_not_linkable"
   | "user_already_linked"
-  | "member_already_linked";
+  | "member_already_linked"
+  | "work_title_locked";
 
 export class TeamError extends Error {
   constructor(readonly code: TeamErrorCode) {
@@ -173,21 +174,28 @@ export async function createTeam(db: Db, actor: Actor, input: CreateTeamInput) {
 }
 
 // 編集は年度の状態で塞がない（H-55）。
-export async function updateTeam(db: Db, actor: Actor, teamId: number, input: { name?: string; workTitle?: string | null }) {
+export async function updateTeam(db: Db & Pick<PrismaClient, "work">, actor: Actor, teamId: number, input: { name?: string; workTitle?: string | null }) {
   assertTeacher(actor);
-  try {
-    await db.team.update({
-      where: { id: teamId },
-      data: {
-        ...(input.name !== undefined && { name: requiredText(input.name) }),
-        ...(input.workTitle !== undefined && { work: { update: { title: optionalText(input.workTitle) } } }),
-      },
-    });
-  } catch (e) {
-    if (hasCode(e, "P2002")) throw new TeamError("duplicate_team_name");
-    if (hasCode(e, "P2025")) throw new TeamError("team_not_found");
-    throw e;
-  }
+  const name = input.name === undefined ? undefined : requiredText(input.name);
+  const title = input.workTitle === undefined ? undefined : optionalText(input.workTitle);
+  await inTransaction(db, async (t) => {
+    const tx = t as typeof db;
+    // 公開許可が「許可」の作品の作品名は、空に戻せない（decisions.md 2026-12-20・H-59）。条件を更新に入れて、同時の「許可」とすれ違わないようにする。
+    if (title === null) {
+      const { count } = await tx.work.updateMany({ where: { teamId, publicationConsent: { not: "approved" } }, data: { title: null } });
+      if (count === 0 && (await tx.work.count({ where: { teamId } })) > 0) throw new TeamError("work_title_locked");
+    }
+    try {
+      await tx.team.update({
+        where: { id: teamId },
+        data: { ...(name !== undefined && { name }), ...(title && { work: { update: { title } } }) },
+      });
+    } catch (e) {
+      if (hasCode(e, "P2002")) throw new TeamError("duplicate_team_name");
+      if (hasCode(e, "P2025")) throw new TeamError("team_not_found");
+      throw e;
+    }
+  });
 }
 
 // 追加は許す（H-41 の追記）。削除と、他チームへの移動は作らない。

@@ -22,7 +22,7 @@ export async function getPresentationDetail(db: Db, actor: Actor, teamId: number
 
   const team = await db.team.findUnique({
     where: { id: teamId },
-    select: { id: true, name: true, class: { select: { fiscalYearId: true } }, work: { select: { title: true } }, members: { orderBy: { id: "asc" }, select: { name: true } } },
+    select: { id: true, name: true, class: { select: { fiscalYearId: true } }, work: { select: { title: true } }, members: { orderBy: { id: "asc" }, select: { name: true, user: { select: { name: true } } } } },
   });
   const occasion = await db.eventOccasion.findUnique({ where: { id: occasionId }, select: { fiscalYearId: true, isPublished: true, fiscalYear: { select: { isArchived: true } } } });
   // 発表会やチームが無い、または年度が違う組み合わせは、無いのと同じ結果にする。
@@ -44,7 +44,7 @@ export async function getPresentationDetail(db: Db, actor: Actor, teamId: number
   return {
     team: { id: team.id, name: team.name },
     workTitle: team.work?.title ?? null,
-    members: team.members.map((m) => m.name),
+    members: team.members.map((m) => m.user?.name ?? m.name),
     links: submissions.map((x) => ({
       slotId: x.materialSlot.id,
       slotType: x.materialSlot.slotType,

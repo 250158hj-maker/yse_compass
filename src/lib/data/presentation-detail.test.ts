@@ -75,6 +75,14 @@ describeDb("getPresentationDetail", () => {
     });
   });
 
+  it("メンバーの名前は、結びついた利用者がいればそのフルネーム、いなければメンバー行の氏名", async () => {
+    await inTransaction(async (db) => {
+      const s = await setup(db, 9960);
+      await db.user.update({ where: { id: Number(s.own.actor.userId) }, data: { name: "山田 太郎" } });
+      expect((await getPresentationDetail(db, teacher, s.own.teamId, s.occasionId)).members).toEqual(["山田 太郎", "鈴木"]);
+    });
+  });
+
   it("公開後は聴く生徒にも返す", async () => {
     await inTransaction(async (db) => {
       const s = await setup(db, 9932);
@@ -119,7 +127,7 @@ describeDb("getPresentationDetail", () => {
 
   it("概要の本文（はじめに・作品概要・使用技術・終わりに・自由な欄）を、getOwnSummary と同じ項目で返す", async () => {
     await inTransaction(async (db) => {
-      const s = await setup(db, 9939);
+      const s = await setup(db, 9960);
       const when = new Date("2026-11-01T00:00:00Z");
       await db.summary.create({
         data: {

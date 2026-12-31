@@ -15,4 +15,18 @@ describe("renderPaper", () => {
     await renderPaper(team("あ", 2), render);
     expect(render).toHaveBeenCalledTimes(3);
   });
+
+  it("組んでいる間に同じ中身を頼まれても、組むのは 1 回", async () => {
+    const render = vi.fn(async (t: BookletTeam) => Buffer.from(t.introduction ?? ""));
+    const results = await Promise.all([renderPaper(team("う", 1), render), renderPaper(team("う", 1), render)]);
+    expect(results[0]).toBe(results[1]);
+    expect(render).toHaveBeenCalledTimes(1);
+  });
+
+  it("組むのに失敗した結果は残さず、次は組み直す", async () => {
+    const render = vi.fn(async () => Buffer.from("え")).mockRejectedValueOnce(new Error("render failed"));
+    await expect(renderPaper(team("え", 1), render)).rejects.toThrow("render failed");
+    expect(await renderPaper(team("え", 1), render)).toBe(Buffer.from("え").toString("base64"));
+    expect(render).toHaveBeenCalledTimes(2);
+  });
 });

@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { FormField, fieldClassName } from "@/components/ui/FormField";
 import { InlineNotice } from "@/components/ui/InlineNotice";
 import { saveSummaryAction } from "@/lib/actions/submissions";
-import { ACCEPTED_IMAGE_FORMATS, MAX_IMAGE_INPUT_BYTES, MAX_SUMMARY_IMAGES } from "@/lib/summary-image-rules";
+import { ACCEPTED_IMAGE_FORMATS, IMAGE_LONG_EDGE_PX, MAX_IMAGE_INPUT_BYTES, MAX_SUMMARY_IMAGES } from "@/lib/summary-image-rules";
 import {
   SUMMARY_FIELDS,
   extraBodyLabel,
@@ -246,11 +246,25 @@ export function SummaryForm({
       setImageError(`画像を読み込めませんでした。${FORMAT_LABEL} を選んでください。`);
       return;
     }
+    // 撮ったままの写真は、サーバーに届く前に断られることがある（#509）。撮影情報を落として小さくするため、送る前に作り直す。
+    // 向きの印は createImageBitmap が反映する。透過の部分は、サーバー（summary-image.ts）と同じ白で塗る。
     let ratio: number;
+    let shrunk: File;
     try {
       const bitmap = await createImageBitmap(file);
       ratio = bitmap.height / bitmap.width;
+      const scale = Math.min(1, IMAGE_LONG_EDGE_PX / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       bitmap.close();
+      const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject()), "image/jpeg", 0.92));
+      shrunk = new File([blob], file.name, { type: "image/jpeg" });
     } catch {
       setImageError(`画像を読み込めませんでした。${FORMAT_LABEL} を選んでください。`);
       return;
@@ -258,7 +272,7 @@ export function SummaryForm({
     const width = PAGE_W / 2;
     const height = width * ratio;
     const keep = Math.min(0, ...images.map((im) => im.keep)) - 1;
-    change([...images, { keep, file, url: URL.createObjectURL(file), x: (PAGE_W - width) / 2, y: (PAGE_H - height) / 2, width, height }]);
+    change([...images, { keep, file: shrunk, url: URL.createObjectURL(shrunk), x: (PAGE_W - width) / 2, y: (PAGE_H - height) / 2, width, height }]);
   }
 
   return (
